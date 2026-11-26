@@ -1,91 +1,61 @@
 # HAC: Node-Level Hybrid Force–Graph Control and Smooth Handover Scheduling for Resilient UAV Swarm Connectivity Recovery
 
-Official repository for the paper **"HAC: Node-Level Hybrid Force–Graph Control and Smooth Handover Scheduling for Resilient UAV Swarm Connectivity Recovery"** (`paper/main.pdf`).
+Official repository for the IEEE journal manuscript **"Node-Level Hybrid Force–Graph Control and Smooth Handover Scheduling for Resilient UAV Swarm Connectivity Recovery"** (`paper/main_ieee.pdf`).
 
 ## Overview
 
-Self-healing communication connectivity (SCC) for unmanned aerial vehicle (UAV) swarms requires rapidly reconnecting fractured subnetworks after partial node failures while preserving wide spatial coverage. This repository implements **Hybrid Adaptive Convolution (HAC)**, a lightweight node-level hybrid controller that fuses a parameter-free buffered Hookean virtual-force heuristic with a single global $k$-NN Graph Convolutional Network (GCN) at the velocity level, trained end-to-end via a cardinality-invariant soft-minimum connectivity surrogate loss.
+Self-healing communication connectivity (SCC) for unmanned aerial vehicle (UAV) swarms requires rapidly reconnecting fractured air-to-air topologies after severe partial node failures while preserving wide ground coverage. This repository implements **Hybrid Adaptive Convolution (HAC)**, a lightweight dual-plane node-level hybrid controller that fuses a parameter-free 3-zone buffered virtual-force anchor with a compact 4-layer global $K_{\mathrm{nn}}$-NN Graph Convolutional Network (`66,818` parameters) under strict $L_2$-ball velocity projection and a dimensionless, cardinality-invariant soft-minimum connectivity surrogate.
 
-### Key Findings (5 Independent Random Seeds × 50 Trials per Configuration)
-1. **Node-Level Hybrid Resilience & Efficiency:** Under constant $50/50$ fusion weights (`HAC-Fixed`), a single 4-layer global GCN fused with a parameter-free virtual-force heuristic achieves near-perfect connectivity recovery ($46.6 \pm 3.9 / 50$ random, $49.4 \pm 0.8 / 50$ uniform at $80\%$ node failure), $1.5\times$–$2.2\times$ faster execution than learned baselines, and retains **$88.4\%$–$91.2\%$** of the coverage reported by complex multipartite boundary-hull architectures (R2C) without subnetwork partitioning or Quickhull extraction.
-2. **Smooth vs. Steep Adaptive Handover:** Transplanting a steep adaptive fusion schedule ($k=30, s_0=0.125$) into `HAC` degrades $80\%$-failure recovery to $14.2 \pm 4.3 / 50$, whereas widening the transition window (`HAC-Smooth`, $k=5, s_0=0.7$) restores recovery to $43.6 \pm 2.8 / 50$ (random) and $47.8 \pm 1.3 / 50$ (uniform).
-3. **$3 \times 3$ Decoupled Training vs. Inference Matrix:** Cross-evaluating policies trained under `Fixed`, `Smooth`, and `Steep` schedules against all three inference schedules falsifies the training-corruption hypothesis. Policies trained under `Steep` scheduling achieve **$46.6 \pm 0.5 / 50$** (with `Fixed` eval) and **$46.4 \pm 0.5 / 50$** (with `Smooth` eval) and the highest coverage ($0.622$–$0.624$) at $80\%$ failure, proving that steep-schedule collapse is an inference-time phenomenon caused by prematurely extinguishing the heuristic link-retention barrier.
-4. **Spatial Granularity Counter-Experiment (`HSC`):** Replacing the node-level global GCN with a subnetwork-level rigid-translation GCN (`HSC`) results in deterministic collapse at $80\%$ failure ($0.0 \pm 0.0$ to $0.4 \pm 0.5 / 50$) regardless of schedule smoothness, separating inference-time handover stability from architectural expressiveness.
-
----
+### Key Empirical Findings (5 Locked Seeds x 50 Trials per Configuration, 75 Configs)
+1. **Lowest Unconditional Joint Cost ($\tilde{J}_c$) & Zero-Collision Safety:** Under 80% node loss, `HAC-Fixed` achieves the lowest unconditional cost in random deployment ($\tilde{J}_c = 1.073 \pm 0.034$, $47.4 \pm 1.0 / 50$ successes), while `HAC-Smooth` achieves $\tilde{J}_c = 1.047 \pm 0.010$ ($49.4 \pm 0.5 / 50$ successes) with **0.0% collisions** and $69.3\,\mathrm{m}$ minimum spacing under uniform deployment.
+2. **External Baseline Separations:**
+   - **vs. Rendezvous-APF (Global Centroid):** HAC delivers $+8.7$ to $+9.6\text{ pp}$ higher post-recovery coverage ($p=0.0625$ unanimous 5/5 seed win) and cuts safety-distance violations from $28.8\%\text{--}34.0\%$ down to $0.0\%\text{--}2.4\%$.
+   - **vs. Hull-IST (Convex-Hull Multipartite Subnetwork Rigid Translation):** Hull-IST collapses to $19.6\text{--}22.8 / 50$ successes ($\tilde{J}_c = 1.204\text{--}1.243$, $p=0.0625$) at 80% failure despite higher per-step overhead.
+   - **vs. Purely Learned GNNs (GAC / 4-Head GAT / Multi-Hop SGCN):** All collapse to $5.4\text{--}10.8 / 50$ successes, $0.34\text{--}0.36$ coverage, and $99.6\%\text{--}100\%$ collision rates at 80% failure.
+3. **Decoupled $3 \times 3$ Schedule Falsification & Phase Transition:** Cross-evaluating `Fixed`, `Smooth (5, 0.7)`, and `Steep (30, 0.125)` training and inference schedules proves column-wise collapse strictly under Steep evaluation ($14.8\text{--}15.0 / 50$), falsifying training-time corruption. Constant-$w_T$ sweeps confirm a sharp phase transition between $w_T=0.75$ and $w_T=0.90$.
+4. **Scale Transfer, Stress Tests & Onboard CPU Speed:** Without retraining, `HAC-CS` transfers across $N_0 \in [100, 500]$, leads under cascading mid-rollout failures ($\tilde{J}_c = 0.564$) and stochastic channel shadowing ($\sigma_c \in \{10, 20\}\,\mathrm{m}$), and runs at $3.63\text{--}12.57\,\mathrm{ms/step}$ on CPU ($4.49\,\mathrm{ms/step}$ at $N_0=200$, $1.46\times$ faster than `Hull-IST`).
 
 ## Repository Structure
 
-~~text
+```text
 ├── paper/
-│   ├── main.tex                  # Manuscript LaTeX source
-│   ├── main.pdf                  # Compiled manuscript (22 pages)
-│   └── references.bib            # Bibliography database
+│   ├── main_ieee.tex             # IEEEtran double-column journal manuscript
+│   ├── main_ieee.pdf             # Compiled IEEE journal manuscript
+│   ├── references.bib            # IEEE-formatted BibTeX database
+│   └── figs/                     # Publication vector PDF figures (Fig. 2-5)
 └── code/
     ├── environment.yml           # Conda environment specification
     ├── models/
-    │   ├── global_gcn.py         # Global k-NN GCN & subnetwork-level policies
-    │   ├── heuristic_force.py    # Parameter-free 3-zone buffered Hookean force field
-    │   └── losses.py             # Cardinality-invariant soft-minimum connectivity & coverage losses
+    │   ├── global_gcn.py         # Global k-NN GCN & subnetwork policies
+    │   ├── heuristic_force.py    # 3-zone buffered virtual-force branch
+    │   ├── baselines.py          # Rendezvous-APF, GAT, SGCN, Hull-IST
+    │   └── losses.py             # Dimensionless cardinality-invariant surrogate losses
     ├── sim/
-    │   ├── graph_utils.py        # Proximity graph, Laplacian components, & k-NN construction
-    │   └── swarm_env.py          # 2D UAV swarm deployment, failure injection, & rollout kinematics
+    │   ├── graph_utils.py        # Component detection & MC point sampling
+    │   └── swarm_env.py          # Random/regional/sequential failures, shadowing, L2 kinematics
     ├── scripts/
-    │   ├── train_hybrid.py       # Differentiable multi-step rollout training
-    │   ├── evaluate_hybrid.py    # Closed-loop inference evaluation (supports decoupled schedules)
-    │   ├── evaluate_heuristic_only.py
-    │   ├── aggregate_multiseed.py
-    │   └── run_full_multiseed_study.sh
-    └── results/                  # 5-seed aggregated CSV logs for all benchmarks & ablations
-~~
+    │   ├── train_hybrid.py       # Differentiable rollout training
+    │   ├── evaluate_hybrid.py    # Closed-loop eval, ms/step timing, J_c & trajectory export
+    │   ├── run_ieee_full_suite.sh# End-to-end 5-seed IEEE benchmark & stress suite
+    │   ├── aggregate_ieee.py     # Multi-seed aggregation & exact paired permutation tests
+    │   └── plot_ieee_figures.py  # Vector PDF figure generator
+    └── results_ieee/             # Aggregated 5-seed CSV logs (summary_ieee_all.csv)
+```
 
----
+## Quick Reproduction
 
-## Main Benchmark Results (5 Seeds × 50 Trials)
-
-### 1. Random Deployment ($N=200$, $80\%$ Node Failure)
-
-| Architecture | Success / 50 ($\uparrow$) | REC ($\downarrow$) | COV ($\uparrow$) | AND | Runtime (s) ($\downarrow$) |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| **HAC-Fixed** ($50/50$) | **46.6 ± 3.9** | 0.696 ± 0.048 | 0.602 ± 0.009 | 2.578 ± 0.027 | **1.282 ± 0.108** |
-| **HAC-Smooth** ($k=5, s_0=0.7$) | 43.6 ± 2.8 | **0.684 ± 0.020** | **0.616 ± 0.006** | **2.479 ± 0.058** | 1.291 ± 0.043 |
-| **GAC-Fixed** (Global Learned) | 19.8 ± 5.5 | 0.775 ± 0.017 | 0.310 ± 0.009 | 6.004 ± 0.260 | 1.910 ± 0.080 |
-| **Learned-only** ($w_T=1$) | 8.6 ± 3.3 | 0.831 ± 0.023 | 0.347 ± 0.023 | 5.104 ± 0.334 | 1.894 ± 0.057 |
-| **SAC-Fixed** (Subnet Rigid) | 0.0 ± 0.0 | n/a | n/a | n/a | 1.778 ± 0.125 |
-| **Heuristic-only** ($w_E=1$) | 0.0 ± 0.0 | n/a | n/a | n/a | 0.551 ± 0.021 |
-
-### 2. Decoupled $3 \times 3$ Training vs. Evaluation Schedule Matrix (Random Deployment, $80\%$ Failure)
-
-| Training Schedule $w_T^{\mathrm{train}}$ | Evaluation Schedule $w_T^{\mathrm{eval}}$ | Success / 50 ($\uparrow$) | REC ($\downarrow$) | COV ($\uparrow$) | AND |
-| :--- | :--- | :---: | :---: | :---: | :---: |
-| **Fixed** ($50/50$) | **Fixed** ($50/50$) | **46.6 ± 3.9** | 0.696 ± 0.048 | 0.602 ± 0.009 | 2.578 ± 0.027 |
-| **Fixed** ($50/50$) | **Smooth** ($5, 0.7$) | 42.6 ± 5.0 | 0.702 ± 0.042 | 0.613 ± 0.008 | 2.483 ± 0.026 |
-| **Fixed** ($50/50$) | **Steep** ($30, 0.125$) | 9.8 ± 3.8 | 0.768 ± 0.070 | 0.439 ± 0.054 | 3.828 ± 0.508 |
-| **Smooth** ($5, 0.7$) | **Fixed** ($50/50$) | **47.4 ± 1.9** | **0.674 ± 0.027** | 0.602 ± 0.005 | 2.580 ± 0.026 |
-| **Smooth** ($5, 0.7$) | **Smooth** ($5, 0.7$) | 43.6 ± 2.8 | 0.684 ± 0.020 | 0.616 ± 0.006 | 2.479 ± 0.058 |
-| **Smooth** ($5, 0.7$) | **Steep** ($30, 0.125$) | 12.0 ± 4.6 | 0.797 ± 0.037 | 0.410 ± 0.027 | 4.057 ± 0.220 |
-| **Steep** ($30, 0.125$) | **Fixed** ($50/50$) | **46.6 ± 0.5** | 0.679 ± 0.023 | 0.622 ± 0.004 | 2.509 ± 0.048 |
-| **Steep** ($30, 0.125$) | **Smooth** ($5, 0.7$) | **46.4 ± 0.5** | 0.706 ± 0.018 | **0.624 ± 0.003** | **2.474 ± 0.043** |
-| **Steep** ($30, 0.125$) | **Steep** ($30, 0.125$) | 14.2 ± 4.3 | 0.796 ± 0.032 | 0.413 ± 0.032 | 4.114 ± 0.296 |
-
----
-
-## Quick Start & Reproduction
-
-### 1. Environment Setup
-~~bash
+```bash
 conda env create -f code/environment.yml
-conda activate hac-uav
-~~
+conda activate hac-uav-recovery
 
-### 2. Run the Full 5-Seed Study & Aggregate Results
-~~bash
-bash code/scripts/run_full_multiseed_study.sh
-python code/scripts/aggregate_multiseed.py
-~~
+# 1. Run full 5-seed IEEE suite
+bash code/scripts/run_ieee_full_suite.sh
 
-### 3. Compile the Paper PDF
-~~bash
+# 2. Aggregate statistics and regenerate vector figures
+python code/scripts/aggregate_ieee.py --results_dir code/results_ieee
+python code/scripts/plot_ieee_figures.py --results_dir code/results_ieee --out_dir paper/figs
+
+# 3. Compile IEEEtran double-column PDF
 cd paper
-pdflatex main.tex && bibtex main && pdflatex main.tex && pdflatex main.tex
-~~
+pdflatex main_ieee.tex && bibtex main_ieee && pdflatex main_ieee.tex && pdflatex main_ieee.tex
+```

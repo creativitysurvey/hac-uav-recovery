@@ -1,0 +1,691 @@
+\documentclass[journal]{IEEEtran}
+
+% ---------- Packages ----------
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{microtype}
+\emergencystretch=2.5em
+\setlength{\textfloatsep}{10pt plus 2pt minus 2pt}
+\setlength{\dbltextfloatsep}{10pt plus 2pt minus 2pt}
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts,amsthm}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,backgrounds,calc}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true, linkcolor=blue!70!black, citecolor=blue!70!black, urlcolor=blue!70!black}
+
+% ---------- Theorem environments ----------
+\newtheorem{proposition}{Proposition}
+\newtheorem{corollary}{Corollary}
+\newtheorem{remark}{Remark}
+
+\begin{document}
+
+\title{Node-Level Hybrid Force--Graph Control and Smooth Handover Scheduling for Resilient UAV Swarm Connectivity Recovery}
+
+\author{Wei~Li%
+\thanks{W.~Li is with the Institute of Computing Technology, Chinese Academy of Sciences, Beijing 100190, China.}}
+
+\maketitle
+
+\begin{abstract}
+Self-healing communication connectivity (SCC) in unmanned aerial vehicle (UAV) swarms requires rapidly reconnecting fractured air-to-air topologies after severe node losses while preserving ground spatial coverage, yet inward convergence and outward dispersion impose directly opposing kinematic demands. Recent hybrid architectures such as R2C bundle intra-subnetwork virtual-force expansion, convex-hull boundary extraction, multipartite subnetwork graph convolution, and steep time-adaptive gating into monolithic designs whose individual contributions remain unisolated. We decouple the SCC design space along decision paradigm, spatial actuation granularity, and trade-off scheduling, and introduce Hybrid Adaptive Convolution (HAC), a lightweight node-level hybrid controller that fuses a parameter-free buffered virtual-force field with a compact 4-layer global graph convolutional network (66.8K parameters) under strict $L_2$-ball velocity projection and a dimensionless cardinality-invariant connectivity surrogate. Operating over a dual-plane architecture where ultra-low-rate control beacons broadcast 2D coordinates (1.6~kB per step for 200 UAVs) while onboard processors compute trajectories locally, HAC eliminates cross-subnetwork hidden-state transmission and geometric hull extraction. Across five-seed controlled benchmarks covering 75 configurations and external heuristic, attention, multi-hop diffused, and convex-hull multipartite baselines under up to 80\% node failure, HAC with fixed equal weighting (HAC-Fixed) and smooth scheduling (HAC-Smooth) achieve the lowest unconditional joint recovery cost ($\tilde{J}_c = 1.073$ random, $1.047$ uniform), up to $9.6\text{ pp}$ higher post-recovery coverage than global-centroid potential fields, zero collisions under uniform deployment, and $3.6\text{--}12.6\,\mathrm{ms/step}$ onboard CPU latency up to 500 UAVs. Formal analysis of neutral-zone velocity renormalization, discrete-time non-penetration, and a $3\times 3$ decoupled training-versus-evaluation matrix falsifies the training-corruption hypothesis for steep schedules, proving that collapse is strictly an inference-time handover failure caused by prematurely extinguishing the heuristic link-retention barrier. Granularity-substitution and out-of-distribution regional void tests further delineate when node-level hybrid control excels and where global-attraction priors remain complementary.
+\end{abstract}
+
+\begin{IEEEkeywords}
+UAV swarm networks, self-healing connectivity recovery, graph neural networks, artificial potential fields, hybrid velocity control, adaptive handover scheduling.
+\end{IEEEkeywords}
+
+% ==============================================================================
+\section{Introduction}
+\label{sec:intro}
+
+\IEEEPARstart{U}{nmanned} aerial vehicle (UAV) swarms provide rapid, infrastructure-free wireless relay and sensing coverage in post-disaster relief, emergency communications, and contested environments~\cite{coletta2023auav,shi2025symmetry,wang2022task,wang2024angle}. During prolonged missions, hardware malfunctions, battery depletion, or localized adversarial strikes can simultaneously disable a large fraction of aerial nodes~\cite{wang2024survey,kurunathan2023machine}. When node loss fractures the air-to-air communication graph into disconnected islands, both multi-hop telemetry backhaul and mission-area coverage deteriorate sharply~\cite{li2023reinforcement,peng2022smarttro}. The self-healing communication connectivity (SCC) problem seeks a closed-loop velocity control policy that repositions surviving UAVs to restore global graph connectivity as quickly as possible while retaining maximal spatial coverage.
+
+Reconnection speed and spatial coverage create an intrinsic kinematic conflict that intensifies under extreme fragmentation. Pulling surviving UAVs aggressively toward a shared rendezvous point shortens reconnection delay but compresses the covered ground footprint and elevates collision risk, whereas maintaining wide inter-agent spacing protects coverage yet stalls global bridging once surviving subnetworks fall beyond line-of-sight communication range.
+
+Existing recovery strategies struggle to resolve this tension cleanly. Classical non-learning protocols rely either on cut-vertex detection with cascaded neighbor substitution~\cite{abbasi2008movement,akkaya2009distributed,mi2015obstacle,zhang2024uavenabled} or on rendezvous-point artificial potential fields (APF)~\cite{joshi2012autonomous,shriwastav2018roundtable,chen2020sidr,wang2024apfcpp}. Although parameter-free and fast, local substitution rules fail under widespread multi-node destruction~\cite{tosun2024dpkcr}, while global-centroid attraction severely contracts coverage and induces inter-UAV congestion under heavy damage. Conversely, purely learned graph neural network (GNN) policies formulate recovery via differentiable graph optimization or reinforcement learning~\cite{mou2022resilient,guo2024intelligent,peng2025prioritized,wang2025uav,lin2024multihop,lin2025multihop}. Despite capturing global topology, neighborhood message aggregation pulls peripheral UAVs into dense high-degree hubs, causing severe spatial collapse and near-total collision rates under extreme node loss regardless of whether standard GCN, multi-head attention (GAT), or multi-hop diffused convolutions are employed.
+
+To bridge these paradigms, recent hybrid architectures such as R2C~\cite{peng2026r2c} pair a buffered Hookean virtual-force module for intra-subnetwork expansion (ISE) with a convex-hull multipartite spectral GCN for rigid inter-subnetwork translation (IST) governed by a steep sigmoid adaptive weighted fusion (AWF) schedule. However, because prior evaluations toggle monolithic modules together, three foundational engineering questions remain unanswered: (i) whether effective hybrid recovery truly requires convex-hull boundary extraction and rigid subnetwork translation instead of lightweight node-level global message passing; (ii) why transplanting steep adaptive fusion schedules into streamlined hybrid controllers induces severe recovery collapse, and whether the root cause resides in training-time gradient corruption or inference-time dynamical instability; and (iii) how node-level hybrid controllers generalize across unseen swarm scales, cascading secondary failures, stochastic channel shadowing, and out-of-distribution clustered regional voids.
+
+We address these questions through a systematic architectural, theoretical, and empirical investigation built around \textbf{Hybrid Adaptive Convolution (HAC)}, a compact node-level hybrid controller that fuses a parameter-free three-zone buffered virtual-force anchor with a 4-layer global $K_{\mathrm{nn}}$-nearest-neighbor GCN (66.8K parameters) via state-triggered velocity renormalization. Unlike subnetwork-level multipartite pipelines, HAC requires neither convex-hull extraction nor high-dimensional wireless feature exchange: under a dual-plane communication model, ultra-low-rate control beacons broadcast 2D positions ($1.6\,\mathrm{kB}$ per step for 200 UAVs) while each UAV computes its command locally in milliseconds. Our main contributions are fourfold:
+\begin{enumerate}
+  \item \textbf{Orthogonal SCC Taxonomy and Lightweight Dual-Plane Controller:} We formulate a clean taxonomy separating decision paradigm, actuation granularity, and trade-off scheduling, and propose HAC with strict $L_2$-ball learned-velocity projection and a dimensionless, cardinality-invariant connectivity surrogate that eliminates geometric partitioning overhead.
+  \item \textbf{Formal Analysis of Hybrid Gating and State-Triggered Renormalization:} We prove a local link-retention barrier (Proposition~\ref{prop:monotonicity}), a state-triggered priority theorem explaining how neutral-zone renormalization yields adaptive branch switching even under constant or smooth scalar weights (Proposition~\ref{prop:neutral-renorm}), and a discrete-time non-penetration guarantee (Corollary~\ref{cor:nonpenetration}) alongside a quantitative breakdown of how numerical damping $\epsilon=10^{-3}$ governs steep-schedule stalling.
+  \item \textbf{Decoupled Schedule Falsification and Granularity Counter-Experiments:} Through a five-seed $3\times 3$ training-versus-evaluation schedule matrix and a fixed-weight phase-transition sweep, we falsify the hypothesis that steep schedules corrupt policy learning during training and prove that recovery collapse is strictly an inference-time handover failure. Parallel granularity-substitution tests against centroid-based (HSC) and convex-hull multipartite (Hull-IST) subnetwork controllers confirm that schedule smoothing cannot rescue rigid subnetwork policies that lack node-level actuation degrees of freedom.
+  \item \textbf{Comprehensive Multi-Seed IEEE Benchmark Suite:} Across five independent seeds, random and uniform deployments, external baselines (Rendezvous-APF, GAT, multi-hop SGCN, Hull-IST, and published R2C benchmarks), unconditional joint-cost evaluation $\tilde{J}_c$, zero-shot scale transfer up to 500 UAVs, sequential failures, channel shadowing, onboard CPU timing, and candid out-of-distribution clustered void stress tests, we establish concrete design guidelines and release full reproducible code and logs.
+\end{enumerate}
+
+The remainder of this paper is organized as follows. Section~\ref{sec:related} reviews related work and positions HAC within the SCC design space. Section~\ref{sec:model} introduces the dual-plane network model, problem formulation, and nomenclature. Section~\ref{sec:method} details the HAC framework and analyzes its computational and communication complexity. Section~\ref{sec:theory} develops our theoretical analysis of hybrid gating dynamics. Section~\ref{sec:eval} presents the five-seed empirical benchmarks, ablations, and robustness studies, and Section~\ref{sec:conclusion} concludes with engineering guidelines and limitations.
+
+% ==============================================================================
+\section{Related Work and Design Space Positioning}
+\label{sec:related}
+
+\subsection{Non-Learning Connectivity Restoration}
+Classical non-learning approaches split into local cut-vertex compensation and global rendezvous aggregation. Cut-vertex schemes identify critical relay nodes whose loss partitions the graph and orchestrate cascaded neighbor shifts to mend local breaks~\cite{abbasi2008movement,akkaya2009distributed,mi2015obstacle,zhang2024uavenabled}. While effective for isolated single-node failures, detecting multi-hop articulation sets becomes intractable when simultaneous losses scatter the swarm into dozens of isolated fragments~\cite{tosun2024dpkcr}. Rendezvous-point schemes avoid topology search by pulling disconnected UAVs toward a common landmark via Coulomb-like repulsion--attraction~\cite{joshi2012autonomous}, round-table consensus~\cite{shriwastav2018roundtable}, or artificial potential fields~\cite{chen2020sidr,wang2024apfcpp}. Although computationally lightweight, static global attraction contracts the entire swarm inward, causing severe coverage degradation and inter-UAV crowding under high damage ratios.
+
+\subsection{Learning-Based Self-Healing Policies}
+Differentiable graph optimization~\cite{karalias2020erdos} and graph reinforcement learning~\cite{peng2025prioritized,wang2025uav,ye2022multiuav} enable data-driven multi-agent trajectory generation without hand-crafted rendezvous landmarks. Mou \textit{et al.}~\cite{mou2022resilient} applied a relaxed GCN over virtual communication links, while Guo \textit{et al.}~\cite{guo2024intelligent} introduced spatiotemporal multi-head attention for flying ad hoc networks (FANETs). To mitigate inward clustering, Lin \textit{et al.} investigated multi-hop diffused graph convolutions~\cite{lin2024multihop} and differential-topology graph learning~\cite{lin2025multihop}. Nevertheless, as our controlled five-seed experiments across GCN, GAT, and multi-hop SGCN backbones confirm, purely learned policies lack an invariant physical spacing barrier and collapse into dense, high-collision hubs when 60\%--80\% of the swarm is lost.
+
+\subsection{Hybrid Force--Learning Control and Taxonomy}
+Hybrid frameworks combine physical force fields with neural policies to reconcile local dispersion and global bridging. Li \textit{et al.}~\cite{li2025fast} coupled distributed multi-agent deep deterministic policy gradients with APF under fixed weights, while related multi-robot studies explored symmetry-informed MARL and proximity-constrained graph coverage~\cite{shi2025symmetry,mutzari2025heterogeneous,zeng2023substructure}. Most closely related to our study, Peng \textit{et al.}~\cite{peng2026r2c} introduced R2C, which combines buffered Hookean intra-subnetwork expansion~\cite{rychlewski1984hooke} with Quickhull boundary extraction~\cite{barber1996quickhull}, cross-subnetwork multipartite spectral convolution~\cite{liu2025asymmetric}, and a steep sigmoid fusion schedule~\cite{elfwing2018sigmoid}.
+
+To disentangle these bundled mechanisms, Table~\ref{tab:taxonomy} classifies representative methods along four orthogonal dimensions: \emph{decision paradigm} (Heuristic, Learned, Hybrid), \emph{sensing scope} (Local $R_c$ neighborhood vs.\ Global arena), \emph{actuation granularity} (Node-level $2|V_t|$ degrees of freedom vs.\ Subnetwork rigid translation $2C_t$), and \emph{trade-off schedule} (Fixed, Staged, Adaptive). Notice that prior work left the interaction between node-level global hybridization and smooth versus asymmetric training--inference scheduling unexplored.
+
+\begin{table}[t]
+\centering
+\caption{Taxonomy of Representative SCC Methods and Evaluated Architectures Across Four Orthogonal Design Axes}
+\label{tab:taxonomy}
+\scriptsize
+\setlength{\tabcolsep}{3.0pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}llllll@{}}
+\toprule
+Method & Paradigm & Scope & Actuation & Schedule & Barrier \\
+\midrule
+DARA / RIM~\cite{akkaya2009distributed,mi2015obstacle} & Heuristic & Local & Node & Fixed & None \\
+SIDR / APF~\cite{chen2020sidr,wang2024apfcpp} & Heuristic & Global & Node/Sub & Fixed & Soft APF \\
+HERO~\cite{mi2011hero} & Heuristic & Global & Node & Staged & Local \\
+Relaxed-GCN~\cite{mou2022resilient}; \textbf{GAC} & Learned & Global & Node & Fixed & None \\
+ST-GAT~\cite{guo2024intelligent}; \textbf{GAT} & Learned & Global & Node & Fixed & None \\
+Diff-GCN~\cite{lin2024multihop,lin2025multihop}; \textbf{SGCN} & Learned & Global & Node & Fixed & None \\
+\textbf{SAC-Fixed} (this work) & Learned & Global & Rigid Sub & Fixed & None \\
+MADDPG-APF~\cite{li2025fast} & Hybrid & Local & Node & Fixed & APF \\
+R2C~\cite{peng2026r2c}; \textbf{Hull-IST} & Hybrid & Global & Node+Sub & Steep/Fix & Buffered \\
+\textbf{HSC} (this work) & Hybrid & Global & Rigid Sub & Fix/Adap & Buffered \\
+\textbf{HAC} (proposed) & \textbf{Hybrid} & \textbf{Global} & \textbf{Node} & \textbf{Fix/Smooth/Asym} & \textbf{Buffered} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+% ==============================================================================
+\section{System Model and Problem Formulation}
+\label{sec:model}
+
+\subsection{Dual-Plane UAV Swarm Network Model}
+Consider a planar UAV swarm operating inside a square mission arena $\mathcal{A} = [0, D_{\mathcal{A}}]^2 \subset \mathbb{R}^2$. To resolve the apparent physical contradiction between disconnected air-to-air topologies and global coordination, we explicitly distinguish two communication planes:
+\begin{itemize}
+  \item \textbf{High-Rate Mission Data Plane (Target Topology):} At discrete step $t$, surviving UAVs $V_t = \{v_{1,t}, \dots, v_{|V_t|,t}\}$ at positions $P_t = \{\mathbf{p}_{1,t}, \dots, \mathbf{p}_{|V_t|,t}\}$ form an undirected proximity graph $G_t = (V_t, E_t, P_t)$. A high-bandwidth air-to-air data link $(v_i, v_j) \in E_t$ exists if and only if $d_{ij,t} = \|\mathbf{p}_{i,t} - \mathbf{p}_{j,t}\|_2 \le R_c$, where $R_c$ is determined by air-to-air channel path loss~\cite{ma2019wideband,ni2024path,wang2025flight}. Letting $\mathbf{L}_t = \mathbf{D}_t - \mathbf{A}_t$ denote the graph Laplacian of $G_t$, the number of connected components $C_t$ equals the multiplicity of the zero eigenvalue of $\mathbf{L}_t$, and full mission connectivity holds if and only if $C_t = 1$.
+  \item \textbf{Ultra-Low-Rate Out-of-Band Control Plane:} Consistent with satellite-relayed, ground-station-assisted, or sub-GHz LoRa control channels in modern UAV swarms, each surviving UAV periodically broadcasts an 8-byte 2D coordinate beacon $\mathbf{p}_{i,t} \in \mathbb{R}^2$ (two float32 values). Crucially, HAC never transmits intermediate neural feature tensors across disconnected links; upon receiving the compact coordinate vector $P_t$ ($1.6\,\mathrm{kB}$ per step for 200 UAVs), each UAV executes the lightweight neural policy locally onboard.
+\end{itemize}
+Each surviving UAV provides circular ground coverage $\mathcal{C}_i(t)$ of radius $R_{\mathrm{cov}}$, yielding the collective swarm coverage ratio $C_{\mathrm{cov}}(t) = \bigl|\bigcup_{v_i \in V_t} \mathcal{C}_i(t)\bigr| / |\mathcal{A}|$. Table~\ref{tab:nomenclature} summarizes all core symbols to eliminate notation overloading across sections.
+
+\begin{table}[t]
+\centering
+\caption{Summary of Key Symbols and Notation (Nomenclature)}
+\label{tab:nomenclature}
+\scriptsize
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}ll@{}}
+\toprule
+Symbol & Definition \\
+\midrule
+$G_t = (V_t, E_t, P_t)$ & Mission data-plane proximity graph at step $t$ \\
+$\mathcal{A} = [0, D_{\mathcal{A}}]^2$ & Planar mission arena ($D_{\mathcal{A}} = 1000\,\mathrm{m}$) \\
+$R_c,\; R_{\mathrm{cov}}$ & Data-plane communication and coverage radii ($120\,\mathrm{m}$) \\
+$C_t,\; C_{\mathrm{cov}}(t)$ & Connected component count and ground coverage ratio \\
+$\hat{v}_{\max},\; \Delta t$ & Max UAV speed ($1\,\mathrm{m/s}$) and Euler step ($1\,\mathrm{s}$) \\
+$T_{\mathrm{train}},\; T$ & Differentiable train rollout ($40$) and eval horizon ($400$) \\
+$[d_l, d_u],\; d_e$ & Neutral band $[0.8R_c, 0.9R_c]$ and wall buffer $0.15R_c$ \\
+$b \in \mathcal{B}$ & Arena boundary edge index $\{\text{left, right, bottom, top}\}$ \\
+$K_{\mathrm{nn}}$ & Global Euclidean $K_{\mathrm{nn}}$-NN graph degree ($K_{\mathrm{nn}} = 8$) \\
+$\kappa,\; s_0$ & Sigmoid fusion slope and normalized midpoint \\
+$w_E(t;H),\; w_T(t;H)$ & Heuristic expansion and learned translation weights \\
+$\epsilon$ & Velocity renormalization damping constant ($\epsilon = 10^{-3}$) \\
+$\tau_c,\; \tau_{\mathrm{cov}}$ & Connectivity ($50.0$) and coverage ($10.0$) temperatures \\
+$\eta$ & Autonomy-exposure majority threshold ($\eta = 0.5$) \\
+$\mathcal{G}_{\mathrm{mc}},\; \mathcal{G}_{\mathrm{eval}}$ & Training MC points ($800$) and eval $5\,\mathrm{m}$ grid \\
+$J_c,\; \tilde{J}_c$ & Conditional and unconditional joint recovery costs \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Optimization Problem and Unconditional Cost Metric}
+Let $t_1$ mark failure onset and $t_r = \min\{t \ge t_1 : C_t = 1\}$ denote the earliest step at which full data-plane connectivity is restored within evaluation horizon $T$, giving normalized recovery time $T_{\mathrm{rec}} = (t_r - t_1)/T$. The canonical SCC objective seeks a velocity policy $\hat{V}_t = \{\hat{\mathbf{v}}_{1,t}, \dots, \hat{\mathbf{v}}_{|V_t|,t}\}$ minimizing
+\begin{equation}
+  J_c = T_{\mathrm{rec}} + \bigl(1 - C_{\mathrm{cov}}(t_r)\bigr),
+  \label{eq:objective}
+\end{equation}
+subject to terminal connectivity $C_{t_r} = 1$, strict Euclidean speed and arena bounds $\|\hat{\mathbf{v}}_{i,t}\|_2 \le \hat{v}_{\max}$ and $\mathbf{p}_{i,t} \in \mathcal{A}$, discrete-time Euler kinematics $\mathbf{p}_{i,t} = \mathbf{p}_{i,t_1} + \sum_{s=t_1}^{t-1} \Delta t\,\hat{\mathbf{v}}_{i,s}$, and data-plane link feasibility $d_{ij,t} \le R_c$.
+
+Because conditional averages of $T_{\mathrm{rec}}$ and $C_{\mathrm{cov}}(t_r)$ over recovering episodes suffer from severe survivorship bias whenever a baseline fails on most trials, we close the evaluation loop with an \textbf{unconditional joint cost}:
+\begin{equation}
+  \tilde{J}_c =
+  \begin{cases}
+    T_{\mathrm{rec}} + \bigl(1 - C_{\mathrm{cov}}(t_r)\bigr), & \text{if } C_{t_r} = 1 \text{ within } T, \\
+    1 + \bigl(1 - C_{\mathrm{cov}}(T)\bigr), & \text{otherwise},
+  \end{cases}
+  \label{eq:uncond-cost}
+\end{equation}
+together with a strict variant $\tilde{J}_c^{\mathrm{strict}}$ that replaces $C_{\mathrm{cov}}(T)$ on unrecovered trials by the coverage of only the largest connected component (LCC). Lower $\tilde{J}_c$ strictly reflects both higher recovery reliability and wider post-recovery coverage.
+
+% ==============================================================================
+\section{The Hybrid Adaptive Convolution Framework}
+\label{sec:method}
+
+\subsection{Motivation: Complementary Failure Modes of Single Branches}
+Purely learned global node-level policies (GAC, GAT, SGCN) retain full $2|V_t|$ actuation degrees of freedom to bridge arbitrary fragments, yet message aggregation over global neighborhoods pulls surviving agents into dense hubs—driving terminal average node degree ($\mathrm{AND}_{\mathrm{fin}}$) above $12\text{--}23$ and collision rates to $100\%$ at $80\%$ damage. Conversely, subnetwork-level rigid-translation policies (SAC) freeze intra-component geometry to avoid collapse but cannot deform subnetworks toward scattered islands, failing deterministically ($0.0/50$ successes) at $80\%$ damage. Pure local virtual-force heuristics preserve ideal spacing ($0\%$ collision under uniform deployment) yet cannot sense components beyond $R_c$, also failing ($0.0/50$) at $80\%$ damage. This exact orthogonality motivates fusing a local buffered virtual-force anchor with a compact node-level global GCN at the velocity level (Fig.~\ref{fig:arch}).
+
+\begin{figure*}[t]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  font=\scriptsize,
+  box/.style={draw, rounded corners=2pt, align=center, inner sep=4pt, minimum height=0.85cm},
+  arr/.style={-{Stealth[length=2.2mm]}, thick}
+]
+% Left Panel: Dual-Plane + HAC Architecture
+\node[box, fill=blue!7, minimum width=2.4cm] (beacon) at (0, 1.45) {\textbf{Control Plane Beacons}\\2D coords $P_t$ ($1.6\,\mathrm{kB}$/step)\\No hidden-state radio tx};
+\node[box, fill=orange!10, minimum width=2.6cm] (heur) at (3.4, 2.25) {\textbf{Heuristic Branch} $\mathbf{v}'_{i,t}$\\3-Zone Buffered Virtual Force\\(0 params, $d_{ij}\le R_c$)};
+\node[box, fill=teal!10, minimum width=2.6cm] (gcn) at (3.4, 0.65) {\textbf{Learned Branch} $\mathbf{v}''_{i,t}$\\Global $K_{\mathrm{nn}}$-NN 4-Layer GCN\\(66.8K params, $L_2$-ball proj.)};
+\node[box, fill=purple!10, minimum width=2.3cm] (fuse) at (6.8, 1.45) {\textbf{Velocity Fusion}\\$w_E \mathbf{v}' + w_T \mathbf{v}''$\\Renorm to $\hat{v}_{\max}$ ($\epsilon$)};
+\node[box, fill=gray!12, minimum width=1.8cm] (kin) at (9.6, 1.45) {\textbf{Euler Step}\\$\mathbf{p}_{t+1} \in \mathcal{A}$\\Check $C_t=1$};
+
+\draw[arr] (beacon.east) -- ++(0.35,0) |- (heur.west);
+\draw[arr] (beacon.east) -- ++(0.35,0) |- (gcn.west);
+\draw[arr] (heur.east) -| node[above, pos=0.25] {$w_E(t;H)$} (fuse.north);
+\draw[arr] (gcn.east) -| node[below, pos=0.25] {$w_T(t;H)$} (fuse.south);
+\draw[arr] (fuse.east) -- node[above] {$\hat{\mathbf{v}}_{i,t}$} (kin.west);
+\draw[arr, dashed] (kin.south) -- ++(0,-0.85) -| node[below, pos=0.25] {Closed-loop update} (beacon.south);
+
+% Right Panel: State-Triggered Neutral-Zone Renormalization (Proposition 2)
+\begin{scope}[shift={(11.8, 0.05)}]
+  \draw[rounded corners=3pt, draw=black!45, fill=gray!4] (-0.25,-0.15) rectangle (5.65, 2.95);
+  \node[font=\scriptsize\bfseries] at (2.7, 2.72) {State-Triggered Priority (Prop.~2)};
+
+  % Three-zone bar
+  \fill[red!18] (0.05, 1.95) rectangle (2.35, 2.38);
+  \fill[green!18] (2.35, 1.95) rectangle (3.85, 2.38);
+  \fill[blue!18] (3.85, 1.95) rectangle (5.35, 2.38);
+  \draw[thick] (0.05, 1.95) rectangle (5.35, 2.38);
+  \draw[thick] (2.35, 1.95) -- (2.35, 2.38);
+  \draw[thick] (3.85, 1.95) -- (3.85, 2.38);
+  \node at (1.2, 2.16) {Repulsive $[0,d_l)$};
+  \node at (3.1, 2.16) {\textbf{Neutral}};
+  \node at (4.6, 2.16) {Buffer $(d_u,R_c]$};
+  \node[font=\tiny] at (2.35, 1.80) {$0.8R_c$};
+  \node[font=\tiny] at (3.85, 1.80) {$0.9R_c$};
+  \node[font=\tiny] at (5.35, 1.80) {$R_c$};
+
+  % Regime 1 vector diagram
+  \node[align=left, font=\tiny\bfseries, text=green!45!black] at (1.35, 1.40) {Regime 1 (Neutral): $\mathbf{v}'=\mathbf{0}$};
+  \draw[arr, teal!80!black] (0.25, 0.95) -- (1.15, 0.95) node[above, font=\tiny] {$w_T\mathbf{v}''$};
+  \draw[arr, purple!80!black, line width=1.1pt] (1.35, 0.95) -- (2.55, 0.95) node[above, font=\tiny] {$\hat{\mathbf{v}}\!\approx\!\hat{v}_{\max}\frac{\mathbf{v}''}{\|\mathbf{v}''\|}$};
+  \node[font=\tiny] at (1.40, 0.45) {Full-speed global bridging};
+  \node[font=\tiny] at (1.40, 0.18) {whenever $w_T\|\mathbf{v}''\|\gg\epsilon$};
+
+  % Regime 2 vector diagram
+  \draw[dashed, black!30] (2.75, 0.05) -- (2.75, 1.55);
+  \node[align=left, font=\tiny\bfseries, text=blue!65!black] at (4.20, 1.40) {Regime 2 (Buffer): $\|\mathbf{v}'\|=\hat{v}_{\max}$};
+  \draw[arr, orange!90!black] (4.05, 0.88) -- (5.25, 0.88) node[above, font=\tiny] {$w_E\mathbf{v}'$};
+  \draw[arr, teal!80!black] (4.05, 0.88) -- (3.15, 1.12) node[left, font=\tiny] {$w_T\mathbf{v}''$};
+  \draw[arr, purple!80!black, line width=1.1pt] (4.05, 0.88) -- (4.85, 1.04) node[below right, font=\tiny] {$\hat{\mathbf{v}}$};
+  \node[font=\tiny] at (4.20, 0.45) {$\langle\hat{\mathbf{v}},\mathbf{v}'\rangle>0$ for $w_E>w_T$};
+  \node[font=\tiny] at (4.20, 0.18) {Strict link-retention barrier};
+\end{scope}
+\end{tikzpicture}}
+
+\caption{Overview of the dual-plane HAC architecture (left) and the state-triggered priority mechanism induced by neutral-zone velocity renormalization (right). Onboard inference requires only 2D coordinate beacons and automatically alternates between full-speed global translation inside the neutral zone $[d_l, d_u]$ and strict link-retention protection in the buffer zone $(d_u, R_c]$.}
+\label{fig:arch}
+\end{figure*}
+
+\subsection{Heuristic Anchor: Buffered Three-Zone Virtual Force}
+Following the buffered virtual-spring formulation~\cite{rychlewski1984hooke,peng2026r2c}, we partition the communication disk $(0, R_c]$ around a zero-force neutral band $[d_l, d_u] = [0.8R_c, 0.9R_c]$. For each communicating neighbor $v_j \in \mathcal{N}_i = \{v_j \in V_t : 0 < d_{ij,t} \le R_c\}$, the pairwise virtual force acting on UAV $v_i$ is
+\begin{equation}
+  \mathbf{F}'_{ij,t} =
+  \begin{cases}
+    -\exp\!\left(-\alpha\,\dfrac{d_{ij,t}}{d_l}\right)\mathbf{u}_{ij,t}, & 0 < d_{ij,t} < d_l, \\[6pt]
+    \mathbf{0}, & d_l \le d_{ij,t} \le d_u, \\[4pt]
+    \exp\!\left(-\beta\,\dfrac{R_c - d_{ij,t}}{R_c - d_u}\right)\mathbf{u}_{ij,t}, & d_u < d_{ij,t} \le R_c,
+  \end{cases}
+  \label{eq:heuristic-force}
+\end{equation}
+where $\mathbf{u}_{ij,t} = (\mathbf{p}_{j,t} - \mathbf{p}_{i,t})/d_{ij,t}$ and $\alpha = \beta = 0.01$. To enforce arena containment, any UAV within distance $d_{i,b} < d_e = 0.15R_c$ of boundary edge $b \in \mathcal{B} = \{\text{left, right, bottom, top}\}$ receives an inward normal force $\mathbf{F}''_{i,t} = \sum_{b \in \mathcal{B}} \mathbb{I}(d_{i,b} < d_e)\exp(-\delta\,d_{i,b})\mathbf{n}_b$ with $\delta = 0.01$. Summing $\mathbf{F}_{i,t} = \sum_{j \in \mathcal{N}_i} \mathbf{F}'_{ij,t} + \mathbf{F}''_{i,t}$ and normalizing gives the parameter-free heuristic command
+\begin{equation}
+  \mathbf{v}'_{i,t} = \hat{v}_{\max}\,\frac{\mathbf{F}_{i,t}}{\|\mathbf{F}_{i,t}\|_2 + \epsilon}, \qquad \epsilon = 10^{-3}.
+  \label{eq:heur-vel}
+\end{equation}
+
+\subsection{Global \texorpdfstring{$K_{\mathrm{nn}}$}{Knn}-NN Policy with Strict \texorpdfstring{$L_2$}{L2}-Ball Projection}
+At each step $t$, HAC constructs a symmetric $K_{\mathrm{nn}}$-nearest-neighbor graph ($K_{\mathrm{nn}} = 8$) over the Euclidean coordinates $P_t$ of all surviving UAVs without subnetwork partitioning or convex-hull computation. Each node $v_i$ receives a compact 3D feature vector $[\mathbf{p}_{i,t}/D_{\mathcal{A}},\; \mathrm{deg}_{K_{\mathrm{nn}}}(v_i)/\max_u \mathrm{deg}_{K_{\mathrm{nn}}}(u)]^\top$, processed by an $L=4$ layer GCN~\cite{kipf2016semi} of hidden width $d=128$ with ReLU activations and a 2-layer MLP head producing raw output $\tilde{\mathbf{v}}_{i,t} = \tanh(\mathrm{MLP}(\mathbf{h}_i^{(L)})) \in [-1, 1]^2$. Because component-wise $\tanh$ allows Euclidean norms up to $\sqrt{2}$, we apply exact $L_2$-ball projection:
+\begin{equation}
+  \mathbf{v}''_{i,t} = \hat{v}_{\max}\,\frac{\tilde{\mathbf{v}}_{i,t}}{\max\bigl(\|\tilde{\mathbf{v}}_{i,t}\|_2,\, 1\bigr)},
+  \label{eq:l2-proj}
+\end{equation}
+which strictly enforces $\|\mathbf{v}''_{i,t}\|_2 \le \hat{v}_{\max}$ as required by our theoretical barrier guarantee in Section~\ref{sec:theory}.
+
+\subsection{Velocity-Level Fusion and Asymmetric Scheduling}
+Over an active horizon $H \in \{T_{\mathrm{train}}, T\}$, we govern the temporal weighting between heuristic expansion and learned global translation via the normalized sigmoid schedule
+\begin{equation}
+\begin{aligned}
+  w_T(t; H) &= \frac{1}{1 + \exp\bigl(-\kappa\,(t/H - s_0)\bigr)}, \\
+  w_E(t; H) &= 1 - w_T(t; H),
+\end{aligned}
+\label{eq:schedule}
+\end{equation}
+where $\kappa > 0$ controls transition steepness and $s_0 \in (0,1)$ sets the crossover midpoint. The executed velocity command renormalizes the weighted combination to speed $\hat{v}_{\max}$:
+\begin{equation}
+  \hat{\mathbf{v}}_{i,t} = \hat{v}_{\max}\,\frac{w_E(t;H)\,\mathbf{v}'_{i,t} + w_T(t;H)\,\mathbf{v}''_{i,t}}{\left\|w_E(t;H)\,\mathbf{v}'_{i,t} + w_T(t;H)\,\mathbf{v}''_{i,t}\right\|_2 + \epsilon}.
+  \label{eq:fusion}
+\end{equation}
+Alongside symmetric schedules—\textbf{HAC-Fixed} ($w_E=w_T=0.5$), \textbf{HAC-Smooth} ($\kappa=5, s_0=0.7$), and \textbf{HAC-Steep} ($\kappa=30, s_0=0.125$)—our framework explicitly supports \textbf{asymmetric curriculum-training / smooth-deployment schedules}, denoted \textbf{HAC-CF} (Steep training, Fixed evaluation) and \textbf{HAC-CS} (Steep training, Smooth evaluation). As Section~\ref{sec:eval} demonstrates, decoupling $w_T^{\mathrm{train}}$ from $w_T^{\mathrm{eval}}$ unlocks aggressive gradient supervision over short training rollouts while preserving full heuristic link-retention barriers during long-horizon deployment.
+
+\subsection{Dimensionless Cardinality-Invariant Training Objective}
+Because $C_t$ is non-differentiable, we supervise inter-component bridging over every pair of disconnected components $(S_i, S_j)$ using a dimensionless, cardinality-invariant soft-minimum distance surrogate normalized by $R_c$:
+\begin{equation}
+  \mathcal{L}_{\mathrm{conn}}^{(i,j)} = -\frac{\tau_c}{R_c}\left(\log\sum_{u\in S_i,\,v\in S_j}\exp\!\left(-\frac{d_{uv}}{\tau_c}\right) - \log(n_i n_j)\right),
+  \label{eq:conn-loss}
+\end{equation}
+averaged over all disconnected component pairs, where $n_i=|S_i|$, $n_j=|S_j|$, and $\tau_c = 50.0$. Dividing by $R_c$ places $\mathcal{L}_{\mathrm{conn}}$ on the same dimensionless scale as the coverage surrogate, while subtracting $\log(n_i n_j)$ prevents unnormalized log-sum-exp distortion across heterogeneous cluster sizes. On a controlled synthetic test of two clusters separated by $100\text{--}108\,\mathrm{m}$, omitting $-\log(n_i n_j)$ shifts the unscaled estimator from $+2.85$ ($3\times 3$ nodes) to $-230.58$ ($30\times 30$ nodes), whereas Eq.~\eqref{eq:conn-loss} yields consistent distance estimates ($112.71\,\mathrm{m}$ and $109.54\,\mathrm{m}$ prior to $R_c$ scaling).
+
+Spatial coverage is supervised over a per-epoch Monte-Carlo set $\mathcal{G}_{\mathrm{mc}} \subset \mathcal{A}$ of $800$ uniformly sampled points via $\mathcal{L}_{\mathrm{cov}} = \frac{1}{|\mathcal{G}_{\mathrm{mc}}|}\sum_{\mathbf{g}\in\mathcal{G}_{\mathrm{mc}}}\bigl(1 - \sigma\bigl((R_{\mathrm{cov}} - \min_i\|\mathbf{g}-\mathbf{p}_i\|_2)/\tau_{\mathrm{cov}}\bigr)\bigr)$ with $\tau_{\mathrm{cov}} = 10.0$, paired with displacement cost $\mathcal{L}_{\mathrm{move}} = \frac{1}{|V_t|}\sum_i\|\mathbf{p}_{i,t+1}-\mathbf{p}_{i,t}\|_2$. At each training step we accumulate $0.5\mathcal{L}_{\mathrm{conn}} + 0.5\mathcal{L}_{\mathrm{cov}} + \lambda\mathcal{L}_{\mathrm{move}}$ ($\lambda=0.01$) across $T_{\mathrm{train}} = 40$ differentiable rollout steps (Algorithms~\ref{alg:train}--\ref{alg:deploy}).
+
+\begin{algorithm}[t]
+\caption{HAC Differentiable Rollout Training (One Epoch)}
+\label{alg:train}
+\begin{algorithmic}[1]
+\Require Policy $\pi_\theta$, rollout length $T_{\mathrm{train}}$, schedule $w_T^{\mathrm{train}}(\cdot; T_{\mathrm{train}})$
+\State Sample $r \sim \{0.2, 0.4, 0.6, 0.8\}$, initialize $P_0$, remove failed UAVs
+\State Sample Monte-Carlo coverage points $\mathcal{G}_{\mathrm{mc}}$ ($|\mathcal{G}_{\mathrm{mc}}|=800$); $\mathcal{L}_{\mathrm{tot}}\gets 0$
+\For{$t = 0, \dots, T_{\mathrm{train}}-1$}
+  \State Compute connected components $\{S_m\}$ of $P_t$ under $R_c$
+  \State Compute detached $\mathbf{v}'$ via Eqs.~\eqref{eq:heuristic-force}--\eqref{eq:heur-vel}
+  \State Build global $K_{\mathrm{nn}}$-NN graph and compute $L_2$-projected $\mathbf{v}''$ via Eq.~\eqref{eq:l2-proj}
+  \State Fuse $\hat{\mathbf{v}}$ via Eqs.~\eqref{eq:schedule}--\eqref{eq:fusion} using $w_T^{\mathrm{train}}(t; T_{\mathrm{train}})$
+  \State $P_{t+1} \gets \mathrm{clip}(P_t + \Delta t\,\hat{\mathbf{v}},\, 0,\, D_{\mathcal{A}})$
+  \State $\mathcal{L}_{\mathrm{tot}} \gets \mathcal{L}_{\mathrm{tot}} + 0.5\mathcal{L}_{\mathrm{conn}}(P_{t+1}) + 0.5\mathcal{L}_{\mathrm{cov}}(P_{t+1}) + \lambda\mathcal{L}_{\mathrm{move}}$
+\EndFor
+\State Update $\theta$ by backpropagating $\mathcal{L}_{\mathrm{tot}}/T_{\mathrm{train}}$ via Adam (grad clip $1.0$)
+\end{algorithmic}
+\end{algorithm}
+
+\begin{algorithm}[t]
+\caption{HAC Onboard Inference Deployment Rollout}
+\label{alg:deploy}
+\begin{algorithmic}[1]
+\Require Trained policy $\pi_\theta$, horizon $T$, schedule $w_T^{\mathrm{eval}}(\cdot; T)$
+\For{$t = 0, \dots, T-1$}
+  \State Receive 2D coordinate beacons $P_t$ over control plane
+  \State Compute local virtual force $\mathbf{v}'$ via Eqs.~\eqref{eq:heuristic-force}--\eqref{eq:heur-vel}
+  \State Evaluate $\mathbf{v}'' \gets \pi_\theta(P_t)$ via Eq.~\eqref{eq:l2-proj} \Comment{no component IDs needed}
+  \State Fuse $\hat{\mathbf{v}}$ via Eq.~\eqref{eq:fusion} using $w_T^{\mathrm{eval}}(t; T)$
+  \State Apply strict $L_2$-clipped Euler step: $P_{t+1} \gets \mathrm{clip}(P_t + \Delta t\,\hat{\mathbf{v}}, 0, D_{\mathcal{A}})$
+  \If{$C_{t+1} = 1$} \textbf{return} success, recovery step $t+1$
+  \EndIf
+\EndFor
+\State \textbf{return} timeout ($T$ exhausted)
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Computational and Communication Complexity Analysis}
+Let $N = |V_t|$ denote the surviving swarm size, $L=4$ the GCN depth, $d=128$ the hidden width, and $K_{\mathrm{nn}}=8$ the graph degree. At inference time (Algorithm~\ref{alg:deploy}), HAC requires \emph{no} connected-component detection or convex-hull extraction: pairwise distances for both the buffered virtual force and the $K_{\mathrm{nn}}$-NN graph share a single $O(N^2)$ distance matrix, while the 4-layer GCN executes in $O(L N K_{\mathrm{nn}} d + L N d^2)$ operations with only $66{,}818$ parameters ($0.27\,\mathrm{MB}$ in float32). By contrast, multipartite subnetwork pipelines such as R2C~\cite{peng2026r2c} incur per-step component extraction, Quickhull boundary discovery ($O(N\log N)$), cross-subnetwork bipartite edge construction, and an $8$-layer $512$-dimensional spectral GCN whose dense matrix-multiplication cost scales $2\times (512/128)^2 = 32\times$ higher than HAC. On the control plane, broadcasting $P_t$ requires only $8N$ bytes per cycle ($1.6\,\mathrm{kB}$ at $N=200$, $4.0\,\mathrm{kB}$ at $N=500$), representing negligible overhead ($<32\,\mathrm{kbps}$ at $1\,\mathrm{Hz}$).
+
+% ==============================================================================
+\section{Theoretical Analysis of Hybrid Gating Dynamics}
+\label{sec:theory}
+
+We establish three analytical results that explain why persistent heuristic damping and $L_2$-bounded learned commands guarantee link integrity while permitting full-speed global bridging, and why steep schedules collapse during long-horizon inference.
+
+\begin{proposition}[Link-Retention Barrier in the Buffer Zone]
+\label{prop:monotonicity}
+Let $v_i, v_j$ be two connected UAVs in the attractive buffer zone $d_u < d_{ij,t} \le R_c$ of Eq.~\eqref{eq:heuristic-force} with no external neighbor or boundary forces acting on either node. For any step size $0 < \Delta t < d_{ij,t}/(2\hat{v}_{\max})$, executing the heuristic branch alone ($w_E=1, w_T=0$) strictly decreases their separation to $d_{ij,t+\Delta t} = d_{ij,t} - 2\Delta t\,\hat{v}_{\max} < R_c$, preventing link $(v_i, v_j)$ from breaking.
+\end{proposition}
+
+\begin{proof}
+Within $(d_u, R_c]$, Eq.~\eqref{eq:heuristic-force} produces equal-magnitude opposing forces $\mathbf{F}'_{ij,t} = -\mathbf{F}'_{ji,t} \propto \mathbf{u}_{ij,t}$. Unit-speed normalization yields $\mathbf{v}'_{i,t} = \hat{v}_{\max}\mathbf{u}_{ij,t}$ and $\mathbf{v}'_{j,t} = -\hat{v}_{\max}\mathbf{u}_{ij,t}$. Substituting $\mathbf{p}_{i,t} - \mathbf{p}_{j,t} = -d_{ij,t}\mathbf{u}_{ij,t}$ into the one-step Euler update gives $d_{ij,t+\Delta t} = \|-d_{ij,t}\mathbf{u}_{ij,t} + 2\Delta t\hat{v}_{\max}\mathbf{u}_{ij,t}\|_2 = d_{ij,t} - 2\Delta t\hat{v}_{\max} < R_c$ whenever $0 < \Delta t < d_{ij,t}/(2\hat{v}_{\max})$.
+\end{proof}
+
+\begin{proposition}[State-Triggered Priority via Neutral-Zone Renormalization]
+\label{prop:neutral-renorm}
+Under the $L_2$-ball projection of Eq.~\eqref{eq:l2-proj} ($\|\mathbf{v}''_{i,t}\|_2 \le \hat{v}_{\max}$), suppose the gating weights in Eq.~\eqref{eq:fusion} satisfy $\epsilon \ll w_T(t;H)\|\mathbf{v}''_{i,t}\|_2$ and $w_E(t;H) > w_T(t;H)$. Then $\hat{\mathbf{v}}_{i,t}$ operates in two state-triggered regimes:
+\begin{enumerate}
+  \item \textbf{Full-speed global translation inside the neutral zone:} Whenever $d_l \le d_{ij,t} \le d_u$ for all $v_j \in \mathcal{N}_i$ and $d_{i,b} \ge d_e$, we have $\mathbf{v}'_{i,t} = \mathbf{0}$, so Eq.~\eqref{eq:fusion} collapses to
+  \begin{equation}
+    \hat{\mathbf{v}}_{i,t} = \hat{v}_{\max}\frac{w_T\,\mathbf{v}''_{i,t}}{w_T\|\mathbf{v}''_{i,t}\|_2 + \epsilon} \approx \hat{v}_{\max}\frac{\mathbf{v}''_{i,t}}{\|\mathbf{v}''_{i,t}\|_2},
+    \label{eq:neutral-amp}
+  \end{equation}
+  propelling $v_i$ at nearly full speed $\hat{v}_{\max}$ along the learned direction regardless of how small $w_T(t;H)$ is relative to $w_E(t;H)$.
+  \item \textbf{Heuristic barrier priority outside the neutral zone:} Whenever local spacing violations activate $\|\mathbf{v}'_{i,t}\|_2 \approx \hat{v}_{\max}$, the fused command retains a strictly positive projection onto the heuristic restoration vector:
+  \begin{equation}
+    \langle \hat{\mathbf{v}}_{i,t},\, \mathbf{v}'_{i,t} \rangle \ge \hat{v}_{\max}^2\,\frac{w_E - w_T}{w_E + w_T + \epsilon/\hat{v}_{\max}} > 0.
+    \label{eq:barrier-inner}
+  \end{equation}
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+In Regime~1, setting $\mathbf{v}'_{i,t}=\mathbf{0}$ cancels $w_T(t;H)$ from numerator and denominator up to $O(\epsilon/(w_T\|\mathbf{v}''_{i,t}\|_2))$. In Regime~2, applying $\|\mathbf{v}'_{i,t}\|_2 = \hat{v}_{\max}$, $\|\mathbf{v}''_{i,t}\|_2 \le \hat{v}_{\max}$, and Cauchy--Schwarz $\langle \mathbf{v}'_{i,t}, \mathbf{v}''_{i,t}\rangle \ge -\hat{v}_{\max}^2$ bounds the numerator below by $\hat{v}_{\max}^3(w_E - w_T) > 0$ and the denominator above by $(w_E + w_T)\hat{v}_{\max} + \epsilon$.
+\end{proof}
+
+\begin{corollary}[Discrete-Time Non-Penetration Condition]
+\label{cor:nonpenetration}
+If the discrete step size satisfies $2\Delta t\,\hat{v}_{\max} < \min(d_u - d_l,\, R_c - d_u)$, then no connected pair $(v_i, v_j)$ residing inside the neutral zone $[d_l, d_u]$ can skip across the attractive buffer zone $(d_u, R_c]$ in a single Euler update to break their link.
+\end{corollary}
+
+\begin{proof}
+Because every agent's speed obeys $\|\hat{\mathbf{v}}_{i,t}\|_2 \le \hat{v}_{\max}$, the one-step pairwise separation increase is bounded by $\Delta d_{ij} \le 2\Delta t\,\hat{v}_{\max}$. Under our benchmark parameters ($2\Delta t\,\hat{v}_{\max} = 2\,\mathrm{m} < R_c - d_u = 12\,\mathrm{m}$), any diverging pair exiting $d_u$ must enter $(d_u, R_c]$ for at least five consecutive steps, guaranteeing activation of the Regime~2 barrier before $R_c$ is crossed.
+\end{proof}
+
+\begin{remark}[Quantitative Role of $\epsilon = 10^{-3}$ and Fixed Weighting]
+\label{rem:eps}
+Proposition~\ref{prop:neutral-renorm} quantitatively explains the entire schedule landscape:
+\begin{itemize}
+  \item Under \textbf{HAC-Smooth ($\kappa=5, s_0=0.7$)}, $w_T(0;T) = \sigma(-3.5) \approx 0.0293 \gg \epsilon = 10^{-3}$, immediately yielding $0.0293/(0.0293+0.001) \approx 96.7\%$ of maximum translation speed inside the neutral zone while maintaining strict barrier dominance ($w_E > w_T$) across the first $70\%$ of the rollout.
+  \item Under \textbf{Steep Mid ($\kappa=30, s_0=0.5$)}, $w_T(0;T) = \sigma(-15) \approx 3.06\times 10^{-7} \ll \epsilon$, suppressing neutral-zone speed to $3.06\times 10^{-4}\,\mathrm{m/s}$ (effective paralysis) during the first $35\%$ of the episode before abruptly flipping to $w_E \to 0$ after $t=200$.
+  \item Under \textbf{Steep Early ($\kappa=30, s_0=0.125$)}, $w_E$ drops below $w_T$ by $t=50$ and below $10^{-3}$ by $t=142$, stripping away the Regime~2 barrier for $>80\%$ of the horizon.
+  \item Under \textbf{HAC-Fixed ($w_E=w_T=0.5$)}, Eq.~\eqref{eq:barrier-inner} sits at its exact critical boundary: $\langle\hat{\mathbf{v}}_{i,t}, \mathbf{v}'_{i,t}\rangle > 0$ still holds strictly for every non-antiparallel alignment ($\cos\theta > -1$), providing an effortless zero-tuning equilibrium.
+\end{itemize}
+\end{remark}
+
+Finally, to adjudicate whether steep schedules fail due to training-time gradient distortion or inference-time barrier loss, define the \emph{autonomy exposure} fraction over horizon $H$:
+\begin{equation}
+  \mathrm{AE}_H(\kappa, s_0; \eta) = \frac{1}{H}\Bigl|\bigl\{t \in \{0,\dots,H-1\} : w_T(t;H) > \eta\bigr\}\Bigr|,
+  \label{eq:ae}
+\end{equation}
+with $\eta = 0.5$. If elevated $\mathrm{AE}_{T_{\mathrm{train}}}$ corrupted representation learning, a steeply trained policy would fail even when evaluated under Fixed or Smooth gating. Conversely, if Proposition~\ref{prop:neutral-renorm} governs long-horizon rollouts, recovery success must track $w_T^{\mathrm{eval}}$ rather than $w_T^{\mathrm{train}}$—a falsifiable prediction directly tested in Section~\ref{sec:decouple}.
+
+% ==============================================================================
+\section{Experimental Evaluation}
+\label{sec:eval}
+
+\subsection{Experimental Protocol, Baselines, and Statistical Rigor}
+Following~\cite{peng2026r2c}, we simulate a $1000\times 1000\,\mathrm{m}^2$ arena with $R_c = R_{\mathrm{cov}} = 120\,\mathrm{m}$, $\hat{v}_{\max} = 1\,\mathrm{m/s}$, $\Delta t = 1\,\mathrm{s}$, and $T = 400$ steps under \textbf{random deployment} ($N_0 = 200$ UAVs) and \textbf{uniform deployment} ($N_0 = 196$ on a $14\times 14$ grid), across failure ratios $r \in \{20\%, 40\%, 60\%, 80\%\}$. Every trained policy uses $300$ epochs ($T_{\mathrm{train}}=40$, Adam $\mathrm{lr}=10^{-3}$, gradient clip $1.0$, $L_2$-ball projection, and $R_c$-scaled connectivity loss) across five locked random seeds $\{1, 2, 3, 4, 5\} \times 50$ evaluation trials per seed ($250$ trials per table entry). Coverage is measured on a deterministic $5\,\mathrm{m}$ grid $\mathcal{G}_{\mathrm{eval}}$.
+
+We benchmark four HAC variants (\textbf{HAC-Fixed}, \textbf{HAC-Smooth}, \textbf{HAC-CF}, \textbf{HAC-CS}) against seven controlled baselines inside the identical testbed plus published \textbf{R2C}~\cite{peng2026r2c}:
+\begin{itemize}
+  \item \textbf{Heuristic-only} ($w_E=1, w_T=0$) and \textbf{Rendezvous-APF} (classic global-centroid attraction fused with local buffered force, representing~\cite{chen2020sidr,wang2024apfcpp});
+  \item Purely learned node-level GNNs: \textbf{GAC} (4-layer GCN~\cite{mou2022resilient}), \textbf{GAT} (4-layer 4-head attention~\cite{guo2024intelligent}), and \textbf{SGCN} (multi-hop diffused $K=3$ convolution~\cite{lin2024multihop});
+  \item Subnetwork rigid-translation architectures: \textbf{SAC-Fixed} (learned centroid GCN), \textbf{HSC} (hybrid centroid GCN), and \textbf{Hull-IST} (hybrid 2D convex-hull boundary extraction with cross-subnetwork multipartite GCN, implementing R2C's architectural paradigm in our testbed).
+\end{itemize}
+We report \textbf{Success/50} ($\uparrow$), conditional \textbf{REC} ($\downarrow$) and \textbf{COV} ($\uparrow$), unconditional joint cost $\tilde{\mathbf{J}}_c$ ($\downarrow$), terminal node degree $\mathbf{AND}_{\mathrm{fin}}$ (distinct from trajectory mean $\mathrm{AND}_{\mathrm{traj}}$), pure single-step controller latency (\textbf{ms/step} with CUDA synchronization, separated from early-stopping episode time), and safety collision rate ($d_{ij} < 5\,\mathrm{m}$). Statistical significance across the five paired seeds is evaluated via exact two-sided paired sign-flip permutation tests ($2^5 = 32$ permutations; $p = 0.0625$ indicates a strict $5/5$ unanimous win across all seeds).
+
+\subsection{Main Five-Seed Benchmarks and External Baselines}
+\textbf{HAC-Fixed and HAC-Smooth achieve the lowest unconditional joint recovery cost across both deployments while simultaneously preventing the coverage collapse of APF, the rigid-actuation collapse of Hull-IST, and the spatial implosion of all purely learned GNNs.} Tables~\ref{tab:main-random} and~\ref{tab:main-uniform} summarize the five-seed benchmarks under random and uniform deployments. Under extreme $80\%$ random node loss, HAC-Fixed achieves $47.4\pm 1.0/50$ successes and the lowest overall unconditional cost ($\tilde{J}_c = 1.073 \pm 0.034$), while HAC-CS delivers the highest node-level coverage ($0.628 \pm 0.002$) with minimal cross-seed variance ($\pm 0.002$). Under $80\%$ uniform loss, HAC-Smooth achieves the best $\tilde{J}_c = 1.047 \pm 0.010$ ($49.4\pm 0.5/50$ successes) with \textbf{zero collisions} ($0.0\%$) and $69.3\,\mathrm{m}$ minimum inter-UAV spacing.
+
+Comparing against external baselines reveals three sharp structural separations:
+\begin{enumerate}
+  \item \textbf{Superior coverage and safety over Rendezvous-APF:} Although global-centroid APF reconnects slightly faster, its inward pull slashes $80\%$-failure coverage by $8.7\text{--}9.6\text{ pp}$ ($0.532$ random, $0.520$ uniform; unanimous $5/5$ seed win for HAC, $p = 0.0625$), inflates terminal node degree to $4.96$, and triggers $34.0\%$ (random) and $28.8\%$ (uniform) safety-distance violations compared with HAC's $2.4\%$ and $0.0\%$. Consequently, HAC-Fixed outperforms APF in $\tilde{J}_c$ across every damage level ($p = 0.0625$ under uniform deployment).
+  \item \textbf{Higher reliability and lower cost than convex-hull Hull-IST:} Hull-IST preserves high conditional coverage ($0.691$ random, $0.701$ uniform) exclusively on the small minority of easy draws it solves, yet its $80\%$-failure recovery rate collapses to $19.6\pm 5.1/50$ (random) and $22.8\pm 6.6/50$ (uniform), degrading $\tilde{J}_c$ to $1.243$ and $1.204$ ($p = 0.0625$ vs.\ HAC-Fixed in both scenarios) while incurring higher per-step latency ($4.70$ vs.\ $3.80\,\mathrm{ms/step}$).
+  \item \textbf{Backbone-agnostic failure of purely learned GNNs:} Upgrading GAC to 4-head GAT or multi-hop diffused SGCN yields negligible relief at $80\%$ damage: all three collapse to $5.4\text{--}10.8/50$ successes, $0.337\text{--}0.361$ coverage, terminal degrees of $11.4\text{--}13.8$, $99.6\%\text{--}100\%$ collision rates, and $\tilde{J}_c > 1.64$ ($p = 0.0625$). Thus, preventing spatial implosion requires a physical virtual-force anchor rather than a more expressive GNN layer.
+\end{enumerate}
+
+\begin{table*}[t]
+\centering
+\caption{Main Five-Seed Benchmark Under Random Deployment ($N_0=200$, Mean $\pm$ Std Over 5 Seeds $\times$ 50 Trials). Best Node-Level Hybrid and Overall Unconditional Cost $\tilde{J}_c$ at $80\%$ Failure Are Bolded.}
+\label{tab:main-random}
+\scriptsize
+\setlength{\tabcolsep}{4.2pt}
+\begin{tabular}{@{}llccccccc@{}}
+\toprule
+Architecture & Failure & Success/50 $\uparrow$ & REC $\downarrow$ & COV $\uparrow$ & $\tilde{J}_c$ (Uncond.) $\downarrow$ & $\mathrm{AND}_{\mathrm{fin}}$ & Ctrl (ms/step) $\downarrow$ & Coll. (\%) $\downarrow$ \\
+\midrule
+\multirow{4}{*}{\textbf{HAC-Fixed} ($50/50$)}
+ & 20\% & $50.0\pm0.0$ & $0.039\pm0.006$ & $0.997\pm0.000$ & $0.042\pm0.006$ & $6.81\pm0.05$ & $7.50\pm3.20$ & $58.0$ \\
+ & 40\% & $50.0\pm0.0$ & $0.112\pm0.005$ & $0.991\pm0.000$ & $0.121\pm0.006$ & $5.56\pm0.06$ & $3.95\pm0.42$ & $54.0$ \\
+ & 60\% & $49.6\pm0.5$ & $0.305\pm0.013$ & $0.943\pm0.003$ & $\mathbf{0.368\pm0.013}$ & $4.37\pm0.06$ & $3.96\pm0.44$ & $34.8$ \\
+ & 80\% & $47.4\pm1.0$ & $0.673\pm0.029$ & $0.619\pm0.005$ & $\mathbf{1.073\pm0.034}$ & $3.56\pm0.05$ & $3.88\pm0.44$ & $\mathbf{2.4}$ \\
+\midrule
+\multirow{2}{*}{\textbf{HAC-Smooth} ($5, 0.7$)}
+ & 60\% & $49.4\pm0.5$ & $0.328\pm0.024$ & $0.950\pm0.004$ & $0.388\pm0.028$ & $4.24\pm0.07$ & $3.77\pm0.36$ & $30.8$ \\
+ & 80\% & $46.6\pm1.7$ & $0.696\pm0.017$ & $0.621\pm0.005$ & $1.100\pm0.027$ & $3.52\pm0.05$ & $3.80\pm0.30$ & $2.8$ \\
+\multirow{2}{*}{\textbf{HAC-CF} (Steep$\to$Fix)}
+ & 60\% & $49.0\pm0.6$ & $0.306\pm0.016$ & $0.950\pm0.004$ & $0.371\pm0.014$ & $4.26\pm0.07$ & $3.88\pm0.37$ & $26.8$ \\
+ & 80\% & $45.2\pm2.4$ & $0.686\pm0.045$ & $0.626\pm0.003$ & $1.091\pm0.053$ & $3.49\pm0.04$ & $3.85\pm0.38$ & $\mathbf{2.4}$ \\
+\multirow{2}{*}{\textbf{HAC-CS} (Steep$\to$Sm)}
+ & 60\% & $48.8\pm0.7$ & $0.336\pm0.022$ & $0.951\pm0.003$ & $0.402\pm0.022$ & $4.23\pm0.05$ & $3.98\pm0.40$ & $29.6$ \\
+ & 80\% & $44.2\pm2.8$ & $0.713\pm0.034$ & $\mathbf{0.628\pm0.002}$ & $1.121\pm0.043$ & $3.46\pm0.01$ & $4.10\pm0.46$ & $\mathbf{2.4}$ \\
+\midrule
+\multirow{2}{*}{Rendezvous-APF~\cite{chen2020sidr}}
+ & 60\% & $50.0\pm0.0$ & $0.342\pm0.005$ & $0.884\pm0.004$ & $0.458\pm0.008$ & $5.34\pm0.10$ & $1.90\pm0.11$ & $49.2$ \\
+ & 80\% & $\mathbf{48.2\pm0.7}$ & $\mathbf{0.651\pm0.029}$ & $0.532\pm0.010$ & $1.136\pm0.036$ & $4.96\pm0.15$ & $1.51\pm0.10$ & $34.0$ \\
+\multirow{2}{*}{Hull-IST (R2C-style)}
+ & 60\% & $46.4\pm2.7$ & $0.395\pm0.039$ & $0.944\pm0.009$ & $0.498\pm0.061$ & $4.15\pm0.06$ & $5.33\pm0.57$ & $29.2$ \\
+ & 80\% & $19.6\pm5.1$ & $0.752\pm0.020$ & $0.691\pm0.017^*$ & $1.243\pm0.056$ & $2.71\pm0.05$ & $4.70\pm0.49$ & $2.4$ \\
+\midrule
+GAC (GCN-only) & 80\% & $8.2\pm3.8$ & $0.821\pm0.035$ & $0.355\pm0.037$ & $1.666\pm0.018$ & $13.00\pm1.32$ & $3.85\pm0.23$ & $100.0$ \\
+GAT (4-Head-only) & 80\% & $7.2\pm3.5$ & $0.818\pm0.053$ & $0.355\pm0.043$ & $1.665\pm0.022$ & $12.47\pm2.29$ & $4.37\pm0.33$ & $100.0$ \\
+SGCN (Diffused-only) & 80\% & $9.0\pm4.1$ & $0.816\pm0.049$ & $0.341\pm0.041$ & $1.676\pm0.014$ & $13.65\pm2.11$ & $2.97\pm0.03$ & $100.0$ \\
+SAC-Fixed (Rigid) & 80\% & $0.0\pm0.0$ & n/a & n/a & $1.486\pm0.015$ & n/a & $3.94\pm0.26$ & $84.4$ \\
+Heuristic-only & 80\% & $0.0\pm0.0$ & n/a & n/a & $1.169\pm0.004$ & n/a & $\mathbf{0.97\pm0.05}$ & $2.4$ \\
+\bottomrule
+\multicolumn{9}{@{}l@{}}{\scriptsize $^*$Conditional COV of Hull-IST at 80\% is averaged over only $19.6/50$ recovering draws (survivorship bias); its strict unconditional cost is $\tilde{J}_c^{\mathrm{strict}}=1.288$.}
+\end{tabular}
+\end{table*}
+
+\begin{table*}[t]
+\centering
+\caption{Main Five-Seed Benchmark Under Uniform Deployment ($N_0=196$, $14\times 14$ Grid, Mean $\pm$ Std Over 5 Seeds $\times$ 50 Trials).}
+\label{tab:main-uniform}
+\scriptsize
+\setlength{\tabcolsep}{4.2pt}
+\begin{tabular}{@{}llccccccc@{}}
+\toprule
+Architecture & Failure & Success/50 $\uparrow$ & REC $\downarrow$ & COV $\uparrow$ & $\tilde{J}_c$ (Uncond.) $\downarrow$ & $\mathrm{AND}_{\mathrm{fin}}$ & Min Dist (m) $\uparrow$ & Coll. (\%) $\downarrow$ \\
+\midrule
+\multirow{4}{*}{\textbf{HAC-Smooth} ($5, 0.7$)}
+ & 20\% & $50.0\pm0.0$ & $0.005\pm0.001$ & $1.000\pm0.000$ & $0.005\pm0.001$ & $5.73\pm0.01$ & $69.3\pm0.7$ & $\mathbf{0.0}$ \\
+ & 40\% & $50.0\pm0.0$ & $0.038\pm0.003$ & $0.998\pm0.000$ & $0.039\pm0.003$ & $4.40\pm0.02$ & $55.7\pm0.7$ & $\mathbf{0.0}$ \\
+ & 60\% & $50.0\pm0.0$ & $0.250\pm0.019$ & $0.968\pm0.001$ & $\mathbf{0.282\pm0.020}$ & $3.63\pm0.03$ & $40.9\pm2.0$ & $\mathbf{0.0}$ \\
+ & 80\% & $49.4\pm0.5$ & $\mathbf{0.657\pm0.010}$ & $0.615\pm0.004$ & $\mathbf{1.047\pm0.010}$ & $3.39\pm0.04$ & $69.3\pm1.2$ & $\mathbf{0.0}$ \\
+\midrule
+\textbf{HAC-Fixed} ($50/50$) & 80\% & $49.4\pm0.8$ & $0.661\pm0.033$ & $0.611\pm0.005$ & $1.054\pm0.037$ & $3.44\pm0.05$ & $69.3\pm1.3$ & $\mathbf{0.0}$ \\
+\textbf{HAC-CF} (Steep$\to$Fix) & 80\% & $49.6\pm0.5$ & $0.670\pm0.039$ & $\mathbf{0.616\pm0.005}$ & $1.057\pm0.043$ & $3.41\pm0.06$ & $\mathbf{69.5\pm1.3}$ & $\mathbf{0.0}$ \\
+\textbf{HAC-CS} (Steep$\to$Sm) & 80\% & $49.4\pm0.5$ & $0.704\pm0.040$ & $\mathbf{0.616\pm0.004}$ & $1.091\pm0.041$ & $3.40\pm0.06$ & $\mathbf{69.5\pm1.4}$ & $\mathbf{0.0}$ \\
+\midrule
+Rendezvous-APF~\cite{chen2020sidr} & 80\% & $\mathbf{49.8\pm0.4}$ & $0.661\pm0.020$ & $0.520\pm0.007$ & $1.143\pm0.026$ & $4.94\pm0.16$ & $16.3\pm1.7$ & $28.8$ \\
+Hull-IST (R2C-style) & 80\% & $22.8\pm6.6$ & $0.749\pm0.028$ & $0.701\pm0.021^*$ & $1.204\pm0.060$ & $2.42\pm0.06$ & $69.6\pm1.2$ & $0.0$ \\
+GAC (GCN-only) & 80\% & $8.6\pm2.1$ & $0.850\pm0.024$ & $0.351\pm0.017$ & $1.658\pm0.012$ & $12.49\pm1.94$ & $0.1\pm0.2$ & $99.6$ \\
+GAT (4-Head-only) & 80\% & $5.4\pm3.0$ & $0.868\pm0.023$ & $0.361\pm0.013$ & $1.642\pm0.017$ & $11.35\pm1.53$ & $0.1\pm0.2$ & $99.6$ \\
+SGCN (Diffused-only) & 80\% & $10.8\pm3.5$ & $0.852\pm0.035$ & $0.337\pm0.012$ & $1.664\pm0.015$ & $13.84\pm0.68$ & $0.1\pm0.3$ & $99.6$ \\
+SAC-Fixed (Rigid) & 80\% & $0.0\pm0.0$ & n/a & n/a & $1.459\pm0.026$ & n/a & $0.5\pm0.5$ & $97.2$ \\
+Heuristic-only & 80\% & $0.0\pm0.0$ & n/a & n/a & $1.156\pm0.004$ & n/a & $70.1\pm1.2$ & $0.0$ \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Comparison Against Published R2C and Loss Ablations}
+Table~\ref{tab:r2c} compares HAC against the published numbers of R2C~\cite{peng2026r2c}. At $20\%$ and $40\%$ failure, HAC matches R2C's coverage ($\ge 0.991$) while recovering substantially faster under uniform deployment ($0.005$ vs.\ $0.037$ at $20\%$ and $0.038$ vs.\ $0.051$ at $40\%$). Under extreme $80\%$ damage, HAC retains $92.2\%$ of R2C's reported coverage in random deployment ($0.628$ vs.\ $0.681$) and $92.2\%$ in uniform deployment ($0.616$ vs.\ $0.668$) using $32\times$ lower graph-convolution complexity and zero Quickhull extraction.
+
+We also ablated the $-\log(n_i n_j)$ term in Eq.~\eqref{eq:conn-loss} across five seeds. Under $R_c$-scaled training, removing $-\log(n_i n_j)$ yielded nearly identical 5-seed metrics for HAC-Fixed ($47.4\pm 1.0$, $\mathrm{COV}=0.619\pm 0.006$, $\tilde{J}_c = 1.074$), whereas without $R_c$ scaling it dropped $80\%$-failure coverage by $4.1\text{ pp}$ ($0.627 \to 0.586$). This confirms an important mathematical subtlety: because $-\tau_c\log(n_i n_j)$ is constant with respect to coordinates $\mathbf{p}$ within a fixed component partition, its primary function is preserving physical distance semantics and preventing negative scalar loss divergence across disparate cluster sizes rather than altering normalized single-step coordinate directions.
+
+\begin{table}[t]
+\centering
+\caption{Comparison Between Lightweight HAC and Published R2C~\cite{peng2026r2c} (Higher COV $\uparrow$, Lower REC $\downarrow$)}
+\label{tab:r2c}
+\scriptsize
+\setlength{\tabcolsep}{3.1pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lcccccccc@{}}
+\toprule
+ & \multicolumn{4}{c}{Random Deployment} & \multicolumn{4}{c}{Uniform Deployment} \\
+\cmidrule(lr){2-5}\cmidrule(lr){6-9}
+ & \multicolumn{2}{c}{R2C~\cite{peng2026r2c}} & \multicolumn{2}{c}{HAC-Fixed / CS} & \multicolumn{2}{c}{R2C~\cite{peng2026r2c}} & \multicolumn{2}{c}{HAC-Smooth / CF} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}\cmidrule(lr){8-9}
+Fail & REC & COV & REC & COV & REC & COV & REC & COV \\
+\midrule
+20\% & 0.023 & 0.996 & 0.039 & 0.997 & 0.037 & 1.000 & \textbf{0.005} & 1.000 \\
+40\% & 0.070 & 0.989 & 0.112 & 0.991 & 0.051 & 0.999 & \textbf{0.038} & 0.998 \\
+60\% & 0.204 & 0.951 & 0.305 & 0.951 & 0.181 & 0.978 & 0.250 & 0.968 \\
+80\% & 0.625 & 0.681 & 0.673 & 0.628 & 0.617 & 0.668 & 0.657 & 0.616 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Qualitative Trajectory Evolution and Temporal Dynamics}
+Figs.~\ref{fig:traj} and~\ref{fig:dynamics} visualize a single $80\%$-failure random episode across $400$ steps. GAC pulls peripheral nodes into tightly collapsed hubs ($C_t > 1$, $\mathrm{COV}=0.23$); Rendezvous-APF reconnects rapidly yet compresses the swarm into a central ball ($\mathrm{COV}=0.54$); HAC-Steep starts smoothly but immediately tears peripheral links once $w_T(t;T)$ crosses $0.5$ at $t=50$ (Fig.~\ref{fig:dynamics}(a)), losing coverage and stalling; whereas HAC-CS maintains wide uniform dispersion via neutral-zone renormalization and smoothly drives $C_t \to 1$ while sustaining high spatial coverage.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{figs/fig2_traj_snapshots.pdf}
+\caption{2D swarm recovery snapshots at $80\%$ random failure ($t=0$, $t=150$, and final step; shaded disks show $R_{\mathrm{cov}}=120\,\mathrm{m}$). HAC-CS preserves wide coverage while reconnecting, whereas HAC-Steep tears links after early handover, Rendezvous-APF compresses into a dense core, and GAC implodes into tight clusters.}
+\label{fig:traj}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.96\textwidth]{figs/fig3_dynamics.pdf}
+\caption{Single-episode temporal dynamics at $80\%$ random failure: (a) gating weight $w_T(t;T)$, (b) connected component count $C_t$, and (c) spatial coverage $C_{\mathrm{cov}}(t)$. Premature handover in HAC-Steep ($t=50$) strips the heuristic barrier and degrades both connectivity and coverage.}
+\label{fig:dynamics}
+\end{figure*}
+
+\subsection{Schedule Sweep and Decoupled \texorpdfstring{$3\times 3$}{3x3} Falsification Study}
+\label{sec:decouple}
+\textbf{Lowering the transition slope $\kappa$ monotonically improves $80\%$-failure recovery at every midpoint $s_0$, and cross-evaluating all nine training--inference pairings proves that steep-schedule collapse is strictly an inference-time phenomenon.} Table~\ref{tab:sweep} confirms Remark~\ref{rem:eps}: Steep Mid $(30, 0.5)$ stalls to just $6.6\pm 1.5/50$ successes ($\mathrm{REC}=0.903$, $\tilde{J}_c = 1.530$) because $w_T(0)\ll \epsilon$ paralyzes early neutral-zone motion, whereas widening the slope to $(10, 0.5)$ quintuples recovery to $33.0/50$, and HAC-Smooth $(5, 0.7)$ reaches $46.6/50$ ($\tilde{J}_c = 1.100$).
+
+Table~\ref{tab:decouple} and the heatmap in Fig.~\ref{fig:heatmap} present the $3\times 3$ decoupled matrix crossing $w_T^{\mathrm{train}}$ against $w_T^{\mathrm{eval}}$. Visual inspection of Fig.~\ref{fig:heatmap} reveals pure \emph{column-wise collapse} rather than row-wise collapse: every policy evaluated under Steep gating plunges to $14.8\text{--}15.0/50$ successes and $0.408\text{--}0.426$ coverage ($\tilde{J}_c \approx 1.58$), regardless of whether it was trained under Fixed, Smooth, or Steep schedules. Conversely, the policy trained under Steep gating excels when deployed under Fixed ($45.2/50$, $\mathrm{COV}=0.626$) or Smooth ($44.2/50$, $\mathrm{COV}=0.628$) schedules, decisively falsifying training-time corruption.
+
+\begin{table}[t]
+\centering
+\caption{Five-Seed Adaptive Fusion Schedule Sweep Under Random Deployment ($80\%$ Failure Metrics)}
+\label{tab:sweep}
+\scriptsize
+\setlength{\tabcolsep}{3.0pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Schedule $(\kappa, s_0)$ & Succ/50 $\uparrow$ & REC $\downarrow$ & COV $\uparrow$ & $\tilde{J}_c$ $\downarrow$ & $\mathrm{AND}_{\mathrm{fin}}$ \\
+\midrule
+Steep Early $(30, 0.125)$ & $14.8\pm6.4$ & $0.792\pm0.020$ & $0.426\pm0.033$ & $1.573\pm0.013$ & $9.66$ \\
+Mod.\ Early $(10, 0.125)$ & $22.8\pm4.1$ & $0.725\pm0.062$ & $0.481\pm0.046$ & $1.476\pm0.025$ & $7.74$ \\
+Steep Mid $(30, 0.5)$ & $6.6\pm1.5$ & $0.903\pm0.012$ & $0.485\pm0.013$ & $1.530\pm0.013$ & $6.32$ \\
+Mod.\ Mid $(10, 0.5)$ & $33.0\pm2.8$ & $0.687\pm0.024$ & $0.576\pm0.013$ & $1.282\pm0.040$ & $4.50$ \\
+\textbf{HAC-Smooth} $(5, 0.7)$ & $46.6\pm1.7$ & $0.696\pm0.017$ & $\mathbf{0.621\pm0.005}$ & $1.100\pm0.027$ & $\mathbf{3.52}$ \\
+\textbf{HAC-Fixed} $(50/50)$ & $\mathbf{47.4\pm1.0}$ & $\mathbf{0.673\pm0.029}$ & $0.619\pm0.005$ & $\mathbf{1.073\pm0.034}$ & $3.56$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Five-Seed $3\times 3$ Decoupled Training-vs.-Evaluation Matrix (Random Deployment, $80\%$ Failure)}
+\label{tab:decouple}
+\scriptsize
+\setlength{\tabcolsep}{3.0pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}llcccc@{}}
+\toprule
+$w_T^{\mathrm{train}}$ & $w_T^{\mathrm{eval}}$ & Succ/50 $\uparrow$ & COV $\uparrow$ & $\tilde{J}_c$ $\downarrow$ & $\mathrm{AND}_{\mathrm{fin}}$ \\
+\midrule
+\multirow{3}{*}{Fixed}
+ & Fixed & $47.4\pm1.0$ & $0.619\pm0.005$ & $1.073\pm0.034$ & $3.56$ \\
+ & Smooth & $46.2\pm1.9$ & $0.622\pm0.007$ & $1.099\pm0.041$ & $3.51$ \\
+ & Steep & $15.0\pm4.6$ & $0.409\pm0.023$ & $1.591\pm0.025$ & $10.54$ \\
+\midrule
+\multirow{3}{*}{Smooth}
+ & Fixed & $\mathbf{48.0\pm1.1}$ & $0.617\pm0.005$ & $\mathbf{1.072\pm0.022}$ & $3.58$ \\
+ & Smooth & $46.6\pm1.7$ & $0.621\pm0.005$ & $1.100\pm0.027$ & $3.52$ \\
+ & Steep & $15.0\pm1.8$ & $0.408\pm0.023$ & $1.587\pm0.017$ & $10.42$ \\
+\midrule
+\multirow{3}{*}{Steep}
+ & Fixed (HAC-CF) & $45.2\pm2.4$ & $0.626\pm0.003$ & $1.091\pm0.053$ & $3.49$ \\
+ & Smooth (HAC-CS) & $44.2\pm2.8$ & $\mathbf{0.628\pm0.002}$ & $1.121\pm0.043$ & $\mathbf{3.46}$ \\
+ & Steep & $14.8\pm6.4$ & $0.426\pm0.033$ & $1.573\pm0.013$ & $9.66$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figs/fig4_decouple_heatmap.pdf}
+\caption{Heatmap of the $3\times 3$ decoupled training-versus-evaluation schedule matrix at $80\%$ random failure. Both recovery success and coverage collapse strictly along the rightmost column ($w_T^{\mathrm{eval}}=\text{Steep}$), falsifying training-time corruption.}
+\label{fig:heatmap}
+\end{figure}
+
+\subsection{Granularity Substitution Counter-Experiment (HSC)}
+\textbf{Replacing HAC's node-level GCN with a subnetwork-level rigid-translation GCN (HSC) causes deterministic collapse at $80\%$ damage that smooth scheduling cannot rescue.} Table~\ref{tab:hsc} confirms that although smoothing rescues HSC at $60\%$ failure (boosting random recovery from $14.4$ to $37.6/50$), all HSC variants collapse to $0.0\text{--}0.4/50$ successes at $80\%$ damage ($\tilde{J}_c = 1.37\text{--}1.43$). Temporal handover smoothness therefore resolves an inference-time instability, whereas node-level actuation authority resolves a distinct spatial expressiveness bottleneck.
+
+\begin{table}[t]
+\centering
+\caption{Granularity Substitution Counter-Experiment (HSC Rigid Subnetwork Hybrid, Success/50 Over 5 Seeds)}
+\label{tab:hsc}
+\scriptsize
+\setlength{\tabcolsep}{3.0pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+ & \multicolumn{3}{c}{Random Deployment} & \multicolumn{3}{c}{Uniform Deployment} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+HSC Variant & 40\% & 60\% & 80\% & 40\% & 60\% & 80\% \\
+\midrule
+HSC-Fixed ($50/50$) & $48.0\pm1.1$ & $38.2\pm3.5$ & $0.4\pm0.5$ & $50.0\pm0.0$ & $47.2\pm1.2$ & $0.0\pm0.0$ \\
+HSC-Steep ($30,0.125$) & $46.8\pm1.3$ & $14.4\pm5.4$ & $0.0\pm0.0$ & $48.6\pm1.0$ & $18.6\pm2.2$ & $0.0\pm0.0$ \\
+HSC-Smooth ($5,0.7$) & $49.2\pm0.4$ & $37.6\pm1.2$ & $0.2\pm0.4$ & $50.0\pm0.0$ & $44.6\pm1.4$ & $0.0\pm0.0$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Phase Transition, Scale Transfer, Stress Tests, and Onboard CPU Latency}
+Fig.~\ref{fig:gen} and Table~\ref{tab:stress} evaluate HAC beyond standard uniform-random destruction across five engineering stress dimensions:
+\begin{itemize}
+  \item \textbf{Fixed-$w_T$ Phase Transition (Fig.~\ref{fig:gen}(a)):} Sweeping constant $w_T \in [0.10, 0.90]$ at $80\%$ failure reveals a wide stable plateau across $w_T \in [0.10, 0.75]$ ($\mathrm{COV}=0.632 \to 0.613$, $\tilde{J}_c \in [1.083, 1.124]$), followed by an abrupt phase transition between $0.75$ and $0.90$ where coverage drops $11.8\text{ pp}$ to $0.495$, $\mathrm{AND}_{\mathrm{fin}}$ jumps to $5.78$, cross-seed variance spikes $4.6\times$ ($\pm 1.9 \to \pm 8.7$), and $\tilde{J}_c$ worsens to $1.304$—directly confirming erosion of the Proposition~\ref{prop:neutral-renorm} barrier as $w_E \to 0$.
+  \item \textbf{Zero-Shot Swarm Scale Transfer (Fig.~\ref{fig:gen}(b)):} Without retraining, the $N_0=200$ HAC-CS model transfers smoothly across density-preserving arenas from $N_0=100$ ($D_{\mathcal{A}}=707\,\mathrm{m}$) to $N_0=500$ ($D_{\mathcal{A}}=1581\,\mathrm{m}$). HAC-CS sustains $6.0\text{--}9.8\text{ pp}$ higher coverage than APF at every scale, beats APF in $\tilde{J}_c$ for all $N_0 \ge 200$ ($1.304$ vs.\ $1.380$ at $N_0=300$; $1.424$ vs.\ $1.520$ at $N_0=500$), and maintains $2\times\text{--}4\times$ higher recovery counts than Hull-IST. The common drop in raw success at $N_0 \ge 400$ stems from the fixed $T=400\,\mathrm{s}$ kinematic travel ceiling ($400\,\mathrm{m}$ max displacement) inside a $1581\,\mathrm{m}$ arena.
+  \item \textbf{Sequential Failure and Channel Shadowing (Table~\ref{tab:stress}):} Under mid-rollout cascading loss ($60\%$ initial failure followed by an extra $20\%$ destruction at $t=100$), HAC-CS achieves the lowest unconditional cost ($\tilde{J}_c = 0.564$, $48.6/50$ successes), surpassing APF by $+8.8\text{ pp}$ coverage and Hull-IST by $+8.4$ successes. Under stochastic range shadowing ($\sigma_c = 10\,\mathrm{m}, 20\,\mathrm{m}$ at $80\%$ damage), HAC-CS remains completely resilient ($45.6\text{--}46.6/50$, $\mathrm{COV}=0.639\text{--}0.651$), retaining an $8.0\text{--}8.8\text{ pp}$ coverage edge over APF.
+  \item \textbf{Out-of-Distribution Regional Clustered Voids (Fig.~\ref{fig:gen}(c)):} When two large spatial voids eliminate $40\%\text{--}80\%$ of UAVs in contiguous pockets (a failure pattern unseen during uniform-random training), global-centroid APF outperforms zero-shot HAC ($\tilde{J}_c = 0.542$ vs.\ $0.650$ at $40\%$, $0.961$ vs.\ $1.050$ at $60\%$) and Hull-IST ($0.636$, $1.021$). Because local $K_{\mathrm{nn}}$ graphs span $500\,\mathrm{m}$ empty voids differently from uniform fragmentation, uniform-trained GNNs under-pull opposite void rims—candidly defining the out-of-distribution boundary where mixed-failure training or centroid priors are needed.
+  \item \textbf{Onboard CPU Latency (Fig.~\ref{fig:gen}(d)):} Pure single-step CPU inference of HAC-CS scales smoothly from $3.63\,\mathrm{ms/step}$ ($N_0=100$) and $4.49\,\mathrm{ms/step}$ ($N_0=200$, $1.46\times$ faster than Hull-IST's $6.57\,\mathrm{ms/step}$) to $12.57\,\mathrm{ms/step}$ at $N_0=500$, consuming $<1.3\%$ of a $1\,\mathrm{Hz}$ control cycle and supporting real-time $50\,\mathrm{Hz}$ onboard execution without GPU acceleration.
+\end{itemize}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.90\textwidth]{figs/fig5_generalization.pdf}
+\caption{Generalization, robustness, and efficiency stress tests: (a) constant-$w_T$ phase transition validating Proposition~\ref{prop:neutral-renorm}, (b) zero-shot scale transfer from $N_0=100$ to $500$ UAVs, (c) out-of-distribution two-void regional clustered failure, and (d) onboard CPU single-step control latency.}
+\label{fig:gen}
+\end{figure*}
+
+\begin{table}[t]
+\centering
+\caption{Stress Tests Under Cascading Sequential Failure and Stochastic Channel Shadowing (Mean $\pm$ Std Over 5 Seeds)}
+\label{tab:stress}
+\scriptsize
+\setlength{\tabcolsep}{3.1pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}llcccc@{}}
+\toprule
+Scenario & Method & Succ/50 $\uparrow$ & REC $\downarrow$ & COV $\uparrow$ & $\tilde{J}_c$ $\downarrow$ \\
+\midrule
+\multirow{3}{*}{\shortstack[l]{Sequential\\(60\% + 20\%\\at $t=100$)}}
+ & \textbf{HAC-CS} & $48.6\pm0.8$ & $0.445\pm0.031$ & $\mathbf{0.898\pm0.008}$ & $\mathbf{0.564\pm0.046}$ \\
+ & APF-Centroid & $\mathbf{49.6\pm0.5}$ & $\mathbf{0.413\pm0.020}$ & $0.810\pm0.014$ & $0.610\pm0.028$ \\
+ & Hull-IST & $40.2\pm3.5$ & $0.504\pm0.024$ & $0.901\pm0.012^*$ & $0.718\pm0.041$ \\
+\midrule
+\multirow{2}{*}{\shortstack[l]{Shadowing\\($\sigma_c=10\,\mathrm{m}$)}}
+ & \textbf{HAC-CS} & $45.6\pm1.5$ & $0.681\pm0.034$ & $\mathbf{0.639\pm0.002}$ & $\mathbf{1.072\pm0.038}$ \\
+ & APF-Centroid & $\mathbf{49.0\pm0.6}$ & $\mathbf{0.618\pm0.026}$ & $0.551\pm0.008$ & $1.077\pm0.030$ \\
+\midrule
+\multirow{2}{*}{\shortstack[l]{Shadowing\\($\sigma_c=20\,\mathrm{m}$)}}
+ & \textbf{HAC-CS} & $46.6\pm0.8$ & $0.650\pm0.035$ & $\mathbf{0.651\pm0.002}$ & $1.026\pm0.038$ \\
+ & APF-Centroid & $\mathbf{49.2\pm0.4}$ & $\mathbf{0.581\pm0.025}$ & $0.572\pm0.008$ & $\mathbf{1.019\pm0.029}$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+% ==============================================================================
+\section{Discussion and Conclusion}
+\label{sec:conclusion}
+
+\subsection{Actionable Engineering Guidelines}
+Our analytical and empirical findings distill into four deployment rules for resilient UAV swarm control:
+\begin{enumerate}
+  \item \textbf{Default to constant equal or wide-window smooth inference gating:} Maintaining $w_E^{\mathrm{eval}} \ge 0.4\text{--}0.5$ throughout deployment prevents link tearing without requiring steep stage tuning, while neutral-zone renormalization automatically delivers full-speed global translation whenever local spacing equilibrates.
+  \item \textbf{Prioritize node-level actuation authority over rigid subnetwork partitioning:} Under severe fragmentation ($60\%\text{--}80\%$ loss), node-level global GCNs paired with buffered forces outperform both centroid-pooled (HSC) and convex-hull multipartite (Hull-IST) rigid controllers in unconditional cost and reliability at a fraction of the computational footprint.
+  \item \textbf{Exploit dual-plane coordinate beacons for onboard execution:} Restricting neural inputs to normalized 2D coordinates and graph degrees enables sub-$5\,\mathrm{ms}$ onboard CPU execution at $N_0=200$ using just $1.6\,\mathrm{kB}$/step of control telemetry.
+  \item \textbf{Match training failure distributions to threat models:} For unstructured attrition, cascading failures, and noisy channels, HAC-Fixed/Smooth provides the strongest all-around recovery--coverage--safety trade-off; when facing large adversarial regional voids, policies should be exposed to mixed regional-void curricula during training or backed by a fallback global-centroid pull.
+\end{enumerate}
+
+\subsection{Limitations and Future Work}
+First, closing the remaining $\sim 5.3\text{ pp}$ conditional coverage margin relative to published R2C under $80\%$ random damage without reintroducing rigid-subnetwork reliability penalties remains an open opportunity, potentially via longer truncated backpropagation horizons ($T_{\mathrm{train}} > 40$) and mixed regional/random training curricula. Second, extending the kinematic model from first-order planar velocity control to 3D second-order quadrotor dynamics with wind gusts, obstacle avoidance, and intermittent control-plane beacon dropouts will further strengthen field deployment readiness.
+
+\subsection{Conclusion}
+This paper disentangled decision paradigm, spatial actuation granularity, and fusion scheduling for self-healing UAV swarm connectivity recovery. We introduced HAC, a lightweight dual-plane node-level hybrid controller combining a parameter-free buffered virtual force with an $L_2$-projected 4-layer global GCN. Through formal proofs of link-retention barriers, state-triggered neutral-zone renormalization, and discrete-time non-penetration, paired with five-seed benchmarks across 75 experimental configurations, we demonstrated that HAC-Fixed and HAC-Smooth achieve the lowest unconditional joint recovery cost, dramatically lower collision rates than rendezvous potential fields, and superior reliability over rigid subnetwork and purely learned GNN baselines at millisecond onboard CPU latency. Finally, our $3\times 3$ decoupled schedule matrix falsified training-time corruption and established that persistent inference-time heuristic damping is the decisive invariant for long-horizon swarm recovery.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}
