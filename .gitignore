@@ -18,3 +18,5 @@ code/results_ieee/eval_*.csv
 code/results_ieee_diag/
 code/results_ieee_diag05/
 code/results_ieee/trajectories/
+code/results_ieee/*_trials.csv
+ieee_*.log
