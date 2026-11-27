@@ -183,7 +183,7 @@ Purely learned node-level GNNs (GAC, GAT, SGCN) retain full $2|V_t|$ actuation d
   arr/.style={-{Stealth[length=2.3mm,width=1.6mm]}, thick}
 ]
 % ==================== LEFT PANEL: DUAL-PLANE HAC ARCHITECTURE ====================
-\draw[rounded corners=4pt, draw=black!35, fill=gray!3] (-0.35,-0.55) rectangle (11.55, 3.65);
+\draw[rounded corners=4pt, draw=black!35, fill=gray!3] (-0.35,-0.88) rectangle (11.55, 3.65);
 \node[font=\footnotesize\bfseries] at (5.60, 3.40) {(a) Dual-Plane Node-Level HAC Control Pipeline};
 
 \node[box, fill=blue!8, minimum width=2.45cm] (beacon) at (1.05, 1.65)
@@ -213,7 +213,7 @@ Purely learned node-level GNNs (GAC, GAT, SGCN) retain full $2|V_t|$ actuation d
 
 % ==================== RIGHT PANEL: PROPOSITION 2 MECHANISM ====================
 \begin{scope}[shift={(12.00, 0.0)}]
-  \draw[rounded corners=4pt, draw=black!35, fill=gray!3] (-0.25,-0.55) rectangle (7.45, 3.65);
+  \draw[rounded corners=4pt, draw=black!35, fill=gray!3] (-0.25,-0.88) rectangle (7.45, 3.65);
   \node[font=\footnotesize\bfseries] at (3.60, 3.40) {(b) State-Triggered Priority (Prop.~2)};
 
   % Three-zone bar with spacious labels
@@ -241,7 +241,7 @@ Purely learned node-level GNNs (GAC, GAT, SGCN) retain full $2|V_t|$ actuation d
 
   % Sub-box 2: Regime 2 (Buffer / Repulsive Zone)
   \draw[rounded corners=2pt, draw=blue!60!black, fill=white] (3.75, -0.35) rectangle (7.15, 2.08);
-  \node[font=\scriptsize\bfseries, text=blue!60!black] at (5.45, 1.84) {Regime 2: Buffer ($\|\mathbf{v}'\|=\hat{v}_{\max}$)};
+  \node[font=\tiny\bfseries, text=blue!60!black] at (5.45, 1.84) {Regime 2: Buffer ($\|\mathbf{v}'\|_2\!=\!\hat{v}_{\max}$)};
   \coordinate (O) at (5.35, 1.05);
   \draw[arr, orange!90!black, line width=1.1pt] (O) -- ++(1.45, 0.0);
   \node[font=\tiny, text=orange!90!black] at (6.45, 0.86) {$w_E\mathbf{v}'$};
@@ -539,7 +539,7 @@ Fail & R2C~\cite{peng2026r2c} & HAC-Fix & HAC-Sm & HAC-CS & R2C~\cite{peng2026r2
 \end{table}
 
 \subsection{Qualitative Trajectory Evolution and Temporal Dynamics}
-Figs.~\ref{fig:traj} and~\ref{fig:dynamics} trace a representative $80\%$-failure random episode ($C_0 = 16$, initial $\mathrm{COV} = 0.765$). At $t=50$, HAC-CS and HAC-Steep have identical topology ($C_{50} = 12$). Once $w_T(t;T)$ crosses $0.5$ at $t=50$ (Fig.~\ref{fig:dynamics}(a)), HAC-Steep strips the heuristic barrier, tearing peripheral links and stalling unrecovered at $t=400$ with $C_{400} = 3$ and collapsed coverage ($\mathrm{COV} = 0.315$). GAC implodes similarly ($C_{400}=2, \mathrm{COV}=0.277$), and Hull-IST stalls in two rigid islands ($C_{400}=2$). Rendezvous-APF reconnects at $t=224$ by compressing nodes toward the center, whereas HAC-CS preserves uniform dispersion and cleanly achieves $C_{307} = 1$ with higher coverage ($\mathrm{COV} = 0.601$).
+Figs.~\ref{fig:traj} and~\ref{fig:dynamics} trace a representative $80\%$-failure random episode ($C_0 = 16$, initial $\mathrm{COV} = 0.765$). At $t=50$, HAC-CS and HAC-Steep have identical topology ($C_{50} = 12$). Once $w_T(t;T)$ crosses $0.5$ at $t=50$ (Fig.~\ref{fig:dynamics}(a)), HAC-Steep strips the heuristic barrier, tearing peripheral links and stalling unrecovered at $t=400$ with $C_{400} = 3$ and collapsed coverage ($\mathrm{COV} = 0.315$). GAC implodes similarly ($C_{400}=2, \mathrm{COV}=0.277$), and Hull-IST stalls in two rigid islands ($C_{400}=2$). Rendezvous-APF reconnects earlier at $t=224$ ($\mathrm{COV} = 0.599$) by pulling nodes inward, whereas HAC-CS sustains wider mid-rollout dispersion ($0.75$ vs.\ $0.68$ at $t=180$, Fig.~\ref{fig:dynamics}(c)) and achieves $C_{307} = 1$ ($\mathrm{COV} = 0.601$) with a noticeably more uniform mesh.
 
 \begin{figure*}[t!]
 \centering
@@ -644,9 +644,9 @@ HSC-Smooth ($5,0.7$) & $49.2\pm0.4$ & $37.6\pm1.2$ & $0.2\pm0.4$ & $50.0\pm0.0$ 
 Fig.~\ref{fig:gen} and Tables~\ref{tab:stress}--\ref{tab:sens} test operational boundaries across six dimensions:
 \begin{itemize}
   \item \textbf{Dual-Metric Phase Transition (Fig.~\ref{fig:gen}(a)):} Sweeping constant $w_T \in [0.10, 0.90]$ confirms a flat safe plateau across $[0.10, 0.75]$ ($\mathrm{COV} = 0.632 \to 0.613$) followed by a sharp cliff between $0.75$ and $0.90$ where coverage plunges $11.8\text{ pp}$ to $0.495$ and variance spikes $4.6\times$---closely validating Proposition~\ref{prop:neutral-renorm}'s generalized boundary $w_T^*(\rho) = 1/(1+\rho)$.
-  \item \textbf{Zero-Shot Swarm Scale Transfer (Fig.~\ref{fig:gen}(b)):} Evaluated under $\tilde{J}_c^{\mathrm{strict}}$ across density-preserving arenas from $N_0=100$ ($D_{\mathcal{A}}=707\,\mathrm{m}$) to $N_0=500$ ($D_{\mathcal{A}}=1581\,\mathrm{m}$) without retraining, HAC-CS strictly outperforms both APF (by up to $0.096$ in $\tilde{J}_c^{\mathrm{strict}}$ and $9.8\text{ pp}$ in coverage) and Hull-IST across all $N_0 \ge 200$, eliminating the unrecovered-coverage distortion of non-strict $\tilde{J}_c$.
+  \item \textbf{Zero-Shot Swarm Scale Transfer (Fig.~\ref{fig:gen}(b)):} Evaluated under $\tilde{J}_c^{\mathrm{strict}}$ across density-preserving arenas from $N_0=100$ ($D_{\mathcal{A}}=707\,\mathrm{m}$) to $N_0=500$ ($D_{\mathcal{A}}=1581\,\mathrm{m}$) without retraining, HAC-CS outperforms APF across all $N_0 \ge 200$ (sustaining $6.0\text{--}9.8\text{ pp}$ higher coverage at every scale) and outperforms Hull-IST across $N_0 \in [100, 300]$ while achieving $2\times\text{--}4\times$ higher recovery counts than Hull-IST across all scales. At $N_0 \ge 400$, the fixed $T=400\,\mathrm{s}$ travel ceiling caps every method below $10\%$ recovery in a $1414\text{--}1581\,\mathrm{m}$ arena, allowing Hull-IST's uncontracted rigid LCC to yield a slightly lower unrecovered penalty despite recovering only $2.4/50$ trials at $N_0=500$.
   \item \textbf{Regional Clustered Voids and Mixed Curriculum (Fig.~\ref{fig:gen}(c)):} Against unseen two-void regional destruction, zero-shot uniform-trained HAC-CF trails APF ($\tilde{J}_c^{\mathrm{strict}} = 0.694$ vs.\ $0.546$ at $40\%$). Exposing HAC to a $30\%$ regional-void curriculum during training (\textbf{HAC-Mixed}) lifts $40\%$-void recovery from $33.0$ to $43.6/50$ ($\tilde{J}_c^{\mathrm{strict}} = 0.572$, coverage $0.839 > \text{APF } 0.818$) and $60\%$-void recovery from $16.8$ to $28.6/50$ ($\tilde{J}_c^{\mathrm{strict}} = 1.009$, coverage $0.651 > \text{APF } 0.641$), closing almost the entire OOD gap while modestly trading off random $80\%$ consistency ($\tilde{J}_c^{\mathrm{strict}} = 1.173$).
-  \item \textbf{Control-Plane Beacon Delay/Loss, Cascading Failures, and Shadowing (Table~\ref{tab:stress}):} Under $2$-step and $5$-step stale beacons or $20\%\text{--}40\%$ zero-order-hold packet loss, HAC-Fixed exhibits virtually \emph{zero} degradation ($47.4\text{--}47.8/50$, $\mathrm{COV}=0.618\text{--}0.619$, $\mathrm{mColl}=0.0\%\text{--}0.4\%$) because local neighbor sensing maintains the real-time virtual-force barrier while the global GCN direction varies smoothly. HAC-CS also leads under mid-rollout cascading loss ($\tilde{J}_c^{\mathrm{strict}} = 0.564$, $+8.8\text{ pp}$ coverage over APF) and stochastic range shadowing ($\sigma_c \in \{10, 20\}\,\mathrm{m}$).
+  \item \textbf{Control-Plane Beacon Delay/Loss, Cascading Failures, and Shadowing (Table~\ref{tab:stress}):} Under $2$-step and $5$-step stale beacons or $20\%\text{--}40\%$ zero-order-hold packet loss, HAC-Fixed exhibits virtually \emph{zero} degradation ($47.4\text{--}47.8/50$, $\mathrm{COV}=0.618\text{--}0.619$, $\mathrm{mColl}=0.0\%\text{--}0.4\%$) because local neighbor sensing maintains the real-time virtual-force barrier while the global GCN direction varies smoothly. HAC-CS also leads under mid-rollout cascading loss ($\tilde{J}_c^{\mathrm{strict}} = 0.567$, $+8.8\text{ pp}$ coverage over APF) and stochastic range shadowing ($\sigma_c \in \{10, 20\}\,\mathrm{m}$).
   \item \textbf{Architecture Sensitivity (Table~\ref{tab:sens}):} Varying $K_{\mathrm{nn}} \in \{4, 8, 16\}$ and depth $L \in \{2, 4, 6\}$ confirms that $K_{\mathrm{nn}}=8$ avoids both narrow-receptive-field coverage loss ($K_{\mathrm{nn}}=4$: $-1.8\text{ pp}$) and over-smoothing ($K_{\mathrm{nn}}=16$: $-6.6$ successes), while shallow $L \in \{2, 4\}$ layers outperform deeper $L=6$ networks ($L=2$ attains $\tilde{J}_c^{\mathrm{strict}}=1.063$ at just $3.09\,\mathrm{ms/step}$ GPU).
   \item \textbf{Onboard CPU Latency Scaling (Fig.~\ref{fig:gen}(d)):} Pure single-step CPU latency of HAC stays at $3.63\,\mathrm{ms}$ ($N_0=100$) and $4.49\,\mathrm{ms}$ ($N_0=200$, $1.46\times$ faster than Hull-IST's $6.57\,\mathrm{ms}$). At $N_0 \ge 300$, Hull-IST becomes slightly faster ($6.80$ vs.\ $8.10\,\mathrm{ms}$ at $300$; $11.21$ vs.\ $12.57\,\mathrm{ms}$ at $500$) because its GCN runs only on the convex-hull boundary subset ($B \ll N$), whereas HAC performs dense $O(N^2)$ distance and all-node message passing. Even at $500$ UAVs, HAC requires only $12.57\,\mathrm{ms/step}$ ($<1.3\%$ of a $1\,\mathrm{Hz}$ cycle) on CPU alone.
 \end{itemize}
@@ -677,18 +677,19 @@ Stress Scenario & Method / Setting & Succ/50 $\uparrow$ & REC $\downarrow$ & COV
  & Drop $= 40\%$ (ZOH) & $\mathbf{47.8\pm0.7}$ & $0.677\pm0.030$ & $0.618\pm0.005$ & $\mathbf{1.077\pm0.036}$ \\
 \midrule
 \multirow{3}{*}{\shortstack[l]{Sequential\\(60\% + 20\%\\at $t=100$)}}
- & \textbf{HAC-CS} & $48.6\pm0.8$ & $0.445\pm0.031$ & $\mathbf{0.898\pm0.008}$ & $\mathbf{0.564\pm0.046}$ \\
+ & \textbf{HAC-CS} & $48.6\pm0.8$ & $0.445\pm0.031$ & $\mathbf{0.898\pm0.008}$ & $\mathbf{0.567\pm0.047}$ \\
  & APF-Centroid & $\mathbf{49.6\pm0.5}$ & $\mathbf{0.413\pm0.020}$ & $0.810\pm0.014$ & $0.610\pm0.028$ \\
- & Hull-IST & $40.2\pm3.5$ & $0.504\pm0.024$ & $0.901\pm0.012^*$ & $0.718\pm0.041$ \\
+ & Hull-IST & $40.2\pm3.5$ & $0.504\pm0.024$ & $0.901\pm0.012^*$ & $0.728\pm0.044$ \\
 \midrule
 \multirow{2}{*}{\shortstack[l]{Shadowing\\($\sigma_c=10\,\mathrm{m}$)}}
- & \textbf{HAC-CS} & $45.6\pm1.5$ & $0.681\pm0.034$ & $\mathbf{0.639\pm0.002}$ & $\mathbf{1.072\pm0.038}$ \\
- & APF-Centroid & $\mathbf{49.0\pm0.6}$ & $\mathbf{0.618\pm0.026}$ & $0.551\pm0.008$ & $1.077\pm0.030$ \\
+ & \textbf{HAC-CS} & $45.6\pm1.5$ & $0.681\pm0.034$ & $\mathbf{0.639\pm0.002}$ & $1.080\pm0.040$ \\
+ & APF-Centroid & $\mathbf{49.0\pm0.6}$ & $\mathbf{0.618\pm0.026}$ & $0.551\pm0.008$ & $\mathbf{1.078\pm0.030}$ \\
 \midrule
 \multirow{2}{*}{\shortstack[l]{Shadowing\\($\sigma_c=20\,\mathrm{m}$)}}
- & \textbf{HAC-CS} & $46.6\pm0.8$ & $0.650\pm0.035$ & $\mathbf{0.651\pm0.002}$ & $1.026\pm0.038$ \\
+ & \textbf{HAC-CS} & $46.6\pm0.8$ & $0.650\pm0.035$ & $\mathbf{0.651\pm0.002}$ & $1.033\pm0.039$ \\
  & APF-Centroid & $\mathbf{49.2\pm0.4}$ & $\mathbf{0.581\pm0.025}$ & $0.572\pm0.008$ & $\mathbf{1.019\pm0.029}$ \\
 \bottomrule
+\multicolumn{6}{@{}l@{}}{\scriptsize $^*$Conditional COV of Hull-IST averaged over $40.2/50$ recovering trials.}
 \end{tabular}}
 \end{table}
 

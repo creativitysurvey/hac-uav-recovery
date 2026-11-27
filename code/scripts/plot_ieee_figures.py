@@ -137,7 +137,7 @@ def plot_dynamics(rdir: str, out_dir: str):
     axes[2].set_ylabel("$C_{\\mathrm{cov}}$")
     axes[2].grid(True, ls="--", alpha=0.35)
 
-    fig.legend(handles, labels, loc="upper center", bbox_to_anchor=(0.55, 1.05),
+    fig.legend(handles, labels, loc="upper center", bbox_to_anchor=(0.50, 1.04),
                ncol=5, frameon=False, fontsize=7.4, columnspacing=1.0, handlelength=2.0)
     fig.tight_layout(rect=[0, 0, 1, 0.91], w_pad=0.7)
     out_p = os.path.join(out_dir, "fig3_dynamics.pdf")
@@ -176,7 +176,7 @@ def plot_decouple_heatmap(df_all: pd.DataFrame, out_dir: str):
         (axes[1], mat_cov, "(b) Post-Recovery Coverage COV (80% Failure)", "{:.3f}", 0.35, 0.65),
     ]:
         im = ax.imshow(mat, cmap="YlGnBu", vmin=vmin, vmax=vmax)
-        ax.set_xticks(range(3)); ax.set_xticklabels(labels, fontsize=8.0)
+        ax.set_xticks(range(3)); ax.set_xticklabels(labels, fontsize=7.2)
         ax.set_yticks(range(3)); ax.set_yticklabels(labels, fontsize=8.0)
         ax.set_xlabel("Evaluation Schedule $w_T^{\\mathrm{eval}}$", fontsize=8.5)
         ax.set_ylabel("Training Schedule $w_T^{\\mathrm{train}}$", fontsize=8.5)
