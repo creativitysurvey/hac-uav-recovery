@@ -137,9 +137,9 @@ def plot_dynamics(rdir: str, out_dir: str):
     axes[2].set_ylabel("$C_{\\mathrm{cov}}$")
     axes[2].grid(True, ls="--", alpha=0.35)
 
-    fig.legend(handles, labels, loc="upper center", bbox_to_anchor=(0.50, 1.04),
+    fig.legend(handles, labels, loc="upper center", bbox_to_anchor=(0.50, 1.01),
                ncol=5, frameon=False, fontsize=7.4, columnspacing=1.0, handlelength=2.0)
-    fig.tight_layout(rect=[0, 0, 1, 0.91], w_pad=0.7)
+    fig.tight_layout(rect=[0, 0, 1, 0.86], w_pad=0.7)
     out_p = os.path.join(out_dir, "fig3_dynamics.pdf")
     fig.savefig(out_p, bbox_inches="tight")
     plt.close(fig)
