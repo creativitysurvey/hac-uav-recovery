@@ -20,3 +20,4 @@ code/results_ieee_diag05/
 code/results_ieee/trajectories/
 code/results_ieee/*_trials.csv
 ieee_*.log
+*.zip
